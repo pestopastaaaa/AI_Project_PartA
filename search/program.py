@@ -32,6 +32,20 @@ def search(
     # ...
     # ... (your solution goes here!)
     # ...
+    queue <- makequeue(createstate(initialstate))
+
+    while(queue) {
+        curr <- pop(queue);
+        if goaltest(curr) == true {
+            return curr->list;
+        }
+
+        explorestate(curr);
+    }
+
+    return failure;
+
+    
 
     # Here we're returning "hardcoded" actions as an example of the expected
     # output format. Of course, you should instead return the result of your
