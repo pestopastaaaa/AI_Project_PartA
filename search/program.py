@@ -32,7 +32,8 @@ def search(
     # ...
     # ... (your solution goes here!)
     # ...
-    queue <- makequeue(createstate(initialstate))
+
+
 
     while(queue) {
         curr <- pop(queue);
@@ -40,12 +41,22 @@ def search(
             return curr->list;
         }
 
-        explorestate(curr);
+        exploreState(curr);
     }
 
     return failure;
 
+    class state: 
+        
+
+    def createState(board, ):
+
     
+    def exploreState(state):
+        for(coords in state.)
+    }
+
+    }
 
     # Here we're returning "hardcoded" actions as an example of the expected
     # output format. Of course, you should instead return the result of your
