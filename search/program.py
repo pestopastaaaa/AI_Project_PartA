@@ -34,31 +34,62 @@ def search(
     # ... (your solution goes here!)
     # ...
 
+    queue = queue.Queue()
 
+    @dataclass(frozen=True)
+    class State:
+        board: dict[Coord, CellState]
+        seq: list[Action]
+
+    createInitialState(board)
 
     while(queue):
         curr = pop(queue)
         if(goaltest(curr) == True):
             return curr.seq
         
-
-        exploreState(curr):
-    
+        exploreState(curr)
 
     return failure
 
-    class state: 
 
-    def createInitialState(board, )
+    def createInitialState(board):
+        initState = State(board, [])
+        return initState
 
     def createState(state):
+        #to do SOON
+    
+    #explore one states board completely, if there is red do all possible moves
+    def exploreState(state):
+        for r in range(BOARD_N):
+            for c in range(BOARD_N):
+                if(state.board[Coord(r,c)].colour == PlayerColor.RED):
+                    applyMoves(state,Coord(r,c))
+
+    def applyMoves(state, redCoord):
+        move(state, redCoord)
+        cascade(state, redCoord)
+        eat(state, redCoord)
+
+    def move(state, redCoord):
+        start = redCoord
+        move = Direction.Right
+        dest = 
+        
+        #check if we can do this move for all possible moves
+            #do the move logic, update the as a new board, HARD PART CHECKING LOGIC + UPDATING LOGIC
+                #createState 
+                    #add to the original queue WHERE WE PUT IT IS GONNA BE OUR SEARCH METHOD
+            coord + Direction.up 
+
+    def cascade(state):
+         #check if we can do this casecade for all possible moves
+
+    def eat(state):
+
 
     
-    def exploreState(state):
-        for coords in state.:
-    }
-
-    }
 
     # Here we're returning "hardcoded" actions as an example of the expected
     # output format. Of course, you should instead return the result of your
