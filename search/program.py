@@ -36,6 +36,8 @@ def search(
 
 
 
+
+
     while(queue) {
         curr <- pop(queue);
         if goaltest(curr) == true {
@@ -48,6 +50,9 @@ def search(
     return failure;
 
     class state: 
+        board = dict[Coord, CellState]
+        sequence = list[Action]
+ 
 
 
     def createState(board, ):
