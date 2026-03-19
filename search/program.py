@@ -34,6 +34,9 @@ def search(
     # ... (your solution goes here!)
     # ...
 
+    class state: 
+        board = dict[Coord, CellState]
+        sequence = list[Action]
 
 
     while(queue):
