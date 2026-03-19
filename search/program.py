@@ -38,6 +38,9 @@ def search(
         #board = dict[Coord, CellState]
         #sequence = list[Action]
 
+    queue = queue.Queue()
+    
+
 
     while(queue):
         curr = pop(queue)
@@ -52,7 +55,12 @@ def search(
 
     class state: 
 
-    def createInitialState(board, )
+    def createInitialState(board):
+        initState = State(board, [])
+        return initState
+        #create struct
+        # state.board = board
+        # state.list = empty 
 
     def createState(state):
 
