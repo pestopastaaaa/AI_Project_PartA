@@ -3,6 +3,7 @@
 
 from .core import CellState, Coord, Direction, Action, MoveAction, EatAction, CascadeAction
 from .utils import render_board
+from collections import queue
 
 
 def search(
@@ -32,6 +33,13 @@ def search(
     # ...
     # ... (your solution goes here!)
     # ...
+    q = queue.Queue()
+    q.put(createstate(initialstate))
+
+    
+    #q.put("hello")
+    #print(q.get())
+
     queue <- makequeue(createstate(initialstate))
 
     while(queue) {
