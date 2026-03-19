@@ -36,30 +36,26 @@ def search(
 
 
 
+    while(queue):
+        curr = pop(queue)
+        if(goaltest(curr) == True):
+            return curr.seq
+        
 
+        exploreState(curr):
+    
 
-    while(queue) {
-        curr <- pop(queue);
-        if goaltest(curr) == true {
-            return curr->list;
-        }
-
-        exploreState(curr);
-    }
-
-    return failure;
+    return failure
 
     class state: 
-        board = dict[Coord, CellState]
-        sequence = list[Action]
- 
 
+    def createInitialState(board, )
 
-    def createState(board, ):
+    def createState(state):
 
     
     def exploreState(state):
-        for(coords in state.)
+        for coords in state.:
     }
 
     }
