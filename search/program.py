@@ -3,6 +3,7 @@
 
 from .core import CellState, Coord, Direction, Action, MoveAction, EatAction, CascadeAction
 from .utils import render_board
+from collections import queue
 
 
 def search(
@@ -47,7 +48,7 @@ def search(
     return failure;
 
     class state: 
-        
+
 
     def createState(board, ):
 
