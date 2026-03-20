@@ -90,8 +90,21 @@ def move(state, redCoord):
         start = redCoord
         #shouldn't change state board, just copy it
 
-        move = None
+        #move = None
         #in case move isn't defined or smth, but obviously it will tho, UNLESS it's surronded by enemy, can you suicide?
+
+        for direction in Direction:
+            try:
+                move = MoveAction(start, direction)
+                board = updateBoardMove(state.board.copy(), start, move)
+                createState(board, move, state.seq.copy())
+            
+            except ValueError:
+                continue
+
+
+
+""""
         try:
             #move right
             #update board with move's coord and direction
@@ -143,6 +156,7 @@ def move(state, redCoord):
                 #createState 
                     #add to the original queue WHERE WE PUT IT IS GONNA BE OUR SEARCH METHOD
             coord + Direction.up
+        """
 
     def cascade(state):
          #check if we can do this casecade for all possible moves
