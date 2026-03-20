@@ -71,20 +71,29 @@ def search(
     def applyMoves(state, redCoord):
         move(state, redCoord)
         cascade(state, redCoord)
-        eat(state, redCoord)
 
     def updateBoardMove(board, start, move):
         #this will have to be a copy of the board
-        
-        #add color and height to move's coord
-        board[move.coord].color = board[start].color
-        board[move.coord].height = board[start].height
+        #if red
+        if board[start].color == board[move.coord]:
+            newHeight = board[start].height + board[move.coord].height
+            board[move.coord].color = board[start].color
+            board[move.coord].height = newHeight
+        elif board[move.coord].is_empty:
+            board[move.coord].color = board[start].color
+            board[move.coord].height = board[start].height
+        elif board[start].color == board[move.coord]: #if its blue DODODO
+            if board[start].color > board[move.coord]:#only do if bigger than the dude
+    
+
 
         #delete color and height of start
         board[start].color = None
         board[start].height = 0
         #return new board
         return board
+
+
 
 def move(state, redCoord):
         start = redCoord
@@ -96,6 +105,7 @@ def move(state, redCoord):
         for direction in Direction:
             try:
                 move = MoveAction(start, direction)
+                if state.board.(move.coord) #check blue guy
                 board = updateBoardMove(state.board.copy(), start, move)
                 createState(board, move, state.seq.copy())
             
@@ -161,7 +171,6 @@ def move(state, redCoord):
     def cascade(state):
          #check if we can do this casecade for all possible moves
 
-    def eat(state):
 
 
     
