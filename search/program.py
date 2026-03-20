@@ -50,7 +50,7 @@ def search(
         
         exploreState(curr)
 
-    return failure
+    return None #this means failure we rturn
 
 
     def createInitialState(board):
@@ -83,8 +83,11 @@ def search(
             board[move.coord].color = board[start].color
             board[move.coord].height = board[start].height
         elif board[start].color == board[move.coord]: #if its blue DODODO
-            if board[start].color > board[move.coord]:#only do if bigger than the dude
-    
+            if board[start].height > board[move.coord].height:#only do if bigger than the dude
+                board[move.coord].color = board[start].color
+                board[move.coord].height = board[start].height
+
+                #is this returning a new board instance or the old one. 
 
 
         #delete color and height of start
@@ -105,10 +108,11 @@ def move(state, redCoord):
         for direction in Direction:
             try:
                 move = MoveAction(start, direction)
-                if state.board.(move.coord) #check blue guy
+                if state.board.[move.coord].color >  #check blue guy if its bigger than dont create the new board
                 board = updateBoardMove(state.board.copy(), start, move)
-                createState(board, move, state.seq.copy())
-            
+                newState = createState(board, move, state.seq.copy())
+                queue.add(newState)
+
             except ValueError:
                 continue
 
@@ -175,11 +179,3 @@ def move(state, redCoord):
 
     
 
-    # Here we're returning "hardcoded" actions as an example of the expected
-    # output format. Of course, you should instead return the result of your
-    # search algorithm. Remember: if no solution is possible for a given input,
-    # return `None` instead of a list.
-    return [
-        MoveAction(Coord(3, 3), Direction.Down),
-        EatAction(Coord(4, 3), Direction.Down),
-    ]
