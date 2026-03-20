@@ -57,8 +57,9 @@ def search(
         initState = State(board, [])
         return initState
 
-    def createState(state):
-        #to do SOON
+    def createState(board, action, seq):
+        newState = State(board=state.board, seq=state.seq + [action])
+        return newState
     
     #explore one states board completely, if there is red do all possible moves
     def exploreState(state):
@@ -72,8 +73,68 @@ def search(
         cascade(state, redCoord)
         eat(state, redCoord)
 
-    def move(state, redCoord):
+    def updateBoardMove(board, start, move):
+        #this will have to be a copy of the board
+        
+        #add color and height to move's coord
+        board[move.coord].color = board[start].color
+        board[move.coord].height = board[start].height
+
+        #delete color and height of start
+        board[start].color = None
+        board[start].height = 0
+        #return new board
+        return board
+
+def move(state, redCoord):
         start = redCoord
+        #shouldn't change state board, just copy it
+
+        move = None
+        #in case move isn't defined or smth, but obviously it will tho, UNLESS it's surronded by enemy, can you suicide?
+        try:
+            #move right
+            #update board with move's coord and direction
+            #createState(board, action)
+            move = MoveAction(start, Direction.Right)
+            board = updateBoardMove(state.board.copy(), start, move)
+            createState(board, move, state.seq.copy())
+
+
+        except ValueError:
+            pass
+
+        try:
+            #move left
+            #update board with move's coord and direction
+            #createState(board, action)
+            move = MoveAction(start, Direction.Left)
+            board = updateBoardMove(state.board.copy(), start, move)
+            createState(board, move, state.seq.copy())
+        except ValueError:
+            pass
+
+        try:
+            #move up
+            #update board with move's coord and direction
+            #createState(board, action)
+            move = MoveAction(start, Direction.Up)
+            board = updateBoardMove(state.board.copy(), start, move)
+            createState(board, move, state.seq.copy())
+        except ValueError:
+            pass
+
+        try:
+            #move down
+            #update board with move's coord and direction
+            #createState(board, action)
+            move = MoveAction(start, Direction.Down)
+            board = updateBoardMove(state.board.copy(), start, move)
+            createState(board, move, state.seq.copy())
+        except ValueError:
+            pass
+
+
         move = Direction.Right
         dest = 
         
@@ -81,7 +142,7 @@ def search(
             #do the move logic, update the as a new board, HARD PART CHECKING LOGIC + UPDATING LOGIC
                 #createState 
                     #add to the original queue WHERE WE PUT IT IS GONNA BE OUR SEARCH METHOD
-            coord + Direction.up 
+            coord + Direction.up
 
     def cascade(state):
          #check if we can do this casecade for all possible moves
