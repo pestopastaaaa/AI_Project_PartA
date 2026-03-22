@@ -153,6 +153,8 @@ def search(
                 # this if statement make no sense BRUH
                 # cus obviously target_cell.height = 0 and the start cell's height will always be greater than 0
                 # it'll always just 0 and 1 which is False
+                # actually no it's not, it's pretty valid, but likeeee why is there move logic her
+                # its not checking colour, just height
                 if (target_cell.height and (state.board[start].height >= target_cell.height)):
                     try:
                         move = EatAction(start, direction)
