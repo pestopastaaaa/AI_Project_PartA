@@ -58,7 +58,7 @@ def search(
     #explore one states board completely, if there is red do all possible moves
     def exploreState(state):
         print("\nExploring state...")
-        for coord, cell in state.board.items():
+        for coord, cell in list(state.board.items()):
             if cell.color == PlayerColor.RED:
                 print(f"  Found RED at {coord} height={cell.height}")
                 applyMoves(state, coord)
@@ -77,14 +77,19 @@ def search(
             )
         
     def get_action(start_cell, target_cell, start, direction):
-        if target_cell is None:
+        if target_cell is None or target_cell.is_empty:
             return MoveAction(start, direction)
-        elif target_cell.color == start_cell.color:
+        
+        if target_cell.color == start_cell.color:
             return MoveAction(start, direction)
-        elif start_cell.height >= target_cell.height:
-            return EatAction(start, direction)
-        else:
-            return None
+        
+        if target_cell.color != start_cell.color:
+            if start_cell.height >= target_cell.height:
+                return EatAction(start, direction)
+            else:
+                return None
+
+        return None
     
     def copy_board(board):
         return {
