@@ -151,7 +151,7 @@ def search(
     def applyMoves(state, redCoord):
         #move also handles eat
         move(state, redCoord)
-        #cascade(state, redCoord) TO-DO
+        cascade(state, redCoord)
 
     def updateBoardMove(board, start, target):
         print(f"\nUpdating board: {start} -> {target}") #DEBUG
@@ -187,43 +187,64 @@ def search(
             sorted((coord, cell.color, cell.height) for coord, cell in board.items())
         )
     
+    def canPush(board, start, direction):
+        curr = start
+        while curr in board and board[curr].color is not None:
+            curr = curr + direction
+        # ❗ if we fall off → cannot push
+        return curr in board
+    
     def cascade(state, redCoord):
         height = state.board[redCoord].height
         if height < 2:
             return 
+        
         for direction in Direction:
-            newBoard = state.board.copy()
-            newBoard.board[redCoord] = CellState(None, 0)
+            newBoard = copy_board(state.board)
+            newBoard[redCoord] = CellState(None, 0)
             #repeatedly add the tokens, if there is a stack(or stack chain) in the way push it by one before placing the new block
+            path = redCoord
+
             for i in range(1, height + 1):
                 try:
-                    path = redCoord + (direction * i)
-                    if newBoard[path].color is None :
+                    path = path + direction # move 1 step each time
+                    cell = newBoard.get(path)
+
+                    if cell is None:
+                        continue
+
+                    if cell.color is None :
                         newBoard[path] = CellState(PlayerColor.RED, 1)
                     else:
                         pushStacks(newBoard, path, direction)
+                        newBoard[path] = CellState(PlayerColor.RED, 1)
+
+
                 except ValueError:
                     continue
 
-        #CREATING the new action and state and adding it to the queue
-        action = CascadeAction(redCoord, direction)
-        newState = createState(newBoard, action, state.seq)
-        #checking unique 
-        board_key = tuple(sorted(newBoard.items()))
-        if board_key not in visited:
-            visited.add(board_key)
-            queue.add(newState)
+            #CREATING the new action and state and adding it to the queue
+            action = CascadeAction(redCoord, direction)
+            newState = createState(newBoard, action, state.seq.copy())
+            #checking unique 
+            board_key = tuple(sorted(newBoard.items()))
+            if board_key not in visited:
+                visited.add(board_key)
+                queue.put(newState)
 
     def pushStacks(newBoard, landingCoord, direction):
         #find chain (touching stacks) need to reverse push them to avoid overwrite
         curr = landingCoord
         chain = []
-        while newBoard[curr].is_stack: 
+
+        #build chain
+        while curr in newBoard and newBoard[curr].color is not None: 
             chain.append(curr)
             try:
                 curr = curr + direction
             except ValueError:
                 break
+        
         #handle chain movement 
         chain.reverse()
         for coord in chain:
@@ -231,7 +252,8 @@ def search(
             newBoard[coord] = CellState(None,0)
             try: 
                 target = coord + direction
-                newBoard[target] = CellStateToMove
+                if target in newBoard:
+                    newBoard[target] = CellStateToMove
             except ValueError:
                 continue 
     
