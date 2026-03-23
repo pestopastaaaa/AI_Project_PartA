@@ -77,12 +77,13 @@ def search(
             )
         
     def get_action(start_cell, target_cell, start, direction):
+        #move into empty cell
         if target_cell is None or target_cell.is_empty:
             return MoveAction(start, direction)
-        
+        #merge same colour (still move)
         if target_cell.color == start_cell.color:
             return MoveAction(start, direction)
-        
+        #enemy cell
         if target_cell.color != start_cell.color:
             if start_cell.height >= target_cell.height:
                 return EatAction(start, direction)
@@ -102,6 +103,7 @@ def search(
         print(f"\nTrying moves from {redCoord}") #DEBUG
         for direction in Direction:
             print(f"  Direction: {direction}") #DEBUG
+            print(f"Visited size: {len(visited)}")
             try:
                 move = MoveAction(start, direction)
                 #target_coord = move.coord + move.direction
@@ -118,32 +120,45 @@ def search(
                         target = Target.from_move(move)
                         print(f"eaten coord = {target.coord} and starting coord is = {start}")
                         print(f"    EAT move from {start} -> {target.coord}")
-                        board = updateBoardMove(copy_board(state.board), start, target.coord)
                         action = get_action(start_cell, target_cell, start, direction)
+                        #skip invalid moves
+                        if action is None:
+                            continue
+                        
+                        board = updateBoardMove(copy_board(state.board), start, target.coord)
                         newState = createState(board, action, state.seq.copy())
                         board_key = board_to_key(newState.board)
                         if board_key not in visited:
                             visited.add(board_key)
                             queue.put(newState)
                             print("➕ Added new state to queue")
+                            print(render_board(newState.board, ansi=True))
                         else:
-                            print("⏭️ Skipped duplicate state")
+                            print("⏭️ Duplicate detected")
+                            print(render_board(newState.board, ansi=True))
 
                     except ValueError:
                         pass
 
                 else:
                     print(f"    Valid MOVE from {start} -> {target.coord}")
-                    board = updateBoardMove(copy_board(state.board), start, target.coord)
                     action = get_action(start_cell, target_cell, start, direction)
+
+                    #Skip invalid moves 
+                    if action is None:
+                        continue
+
+                    board = updateBoardMove(copy_board(state.board), start, target.coord)
                     newState = createState(board, action, state.seq.copy())
                     board_key = board_to_key(newState.board)
                     if board_key not in visited:
                         visited.add(board_key)
                         queue.put(newState)
                         print("➕ Added new state to queue") #DEBUG
+                        print(render_board(newState.board, ansi=True))
                     else:
-                        print("⏭️ Skipped duplicate state") #DEBUG
+                        print("⏭️ Duplicate detected")
+                        print(render_board(newState.board, ansi=True)) #DEBUG
 
             except ValueError:
                 continue
@@ -183,9 +198,13 @@ def search(
         return True
     
     def board_to_key(board):
-        return tuple(
-            sorted((coord, cell.color, cell.height) for coord, cell in board.items())
-        )
+        key = []
+        for r in range(8):
+            for c in range(8):
+                coord = Coord(r,c)
+                cell= board.get(coord, CellState(None, 0))
+                key.append((coord, cell.color, cell.height))
+        return tuple(key)
     
     def canPush(board, start, direction):
         curr = start
@@ -227,7 +246,8 @@ def search(
             action = CascadeAction(redCoord, direction)
             newState = createState(newBoard, action, state.seq.copy())
             #checking unique 
-            board_key = tuple(sorted(newBoard.items()))
+            #board_key = tuple(sorted(newBoard.items()))
+            board_key = board_to_key(newState.board)
             if board_key not in visited:
                 visited.add(board_key)
                 queue.put(newState)
