@@ -6,12 +6,14 @@ from .utils import render_board
 from queue import Queue
 from dataclasses import dataclass
 from typing import Union
+import time
 
 
 
 def search(
     board: dict[Coord, CellState]
 ) -> list[Action] | None:
+    start_time = time.time()
     """
     This is the entry point for your submission. You should modify this
     function to solve the search problem discussed in the Part A specification.
@@ -297,6 +299,8 @@ def search(
         print(f"Sequence length: {len(curr.seq)}") #DEBUG
         print(render_board(curr.board, ansi=True)) #DEBUG
         if is_goal(curr.board):
+            end_time = time.time()
+            print(f"⏱️ Time taken: {end_time - start_time:.4f}s")
             print("✅ GOAL FOUND!")
             print(render_board(curr.board, ansi=True))
             return curr.seq
