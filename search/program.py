@@ -166,7 +166,9 @@ def search(
     def applyMoves(state, redCoord):
         #move also handles eat
         move(state, redCoord)
-        cascade(state, redCoord)
+        #avoid unecessary cascade checks 
+        if state.board[redCoord].height >= 2:
+            cascade(state, redCoord)
 
     def updateBoardMove(board, start, target):
         print(f"\nUpdating board: {start} -> {target}") #DEBUG
