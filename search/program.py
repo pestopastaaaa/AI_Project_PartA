@@ -169,7 +169,9 @@ def search(
         #move also handles eat
         move(state, redCoord)
         #avoid unecessary cascade checks 
-        if state.board[redCoord].height >= 2:
+        cell = state.board.get(redCoord)
+        if cell is not None and cell.color == PlayerColor.RED and cell.height >= 2:
+        #if state.board[redCoord].height >= 2:
             cascade(state, redCoord)
 
     def updateBoardMove(board, start, target):
@@ -303,6 +305,7 @@ def search(
             print(f"⏱️ Time taken: {end_time - start_time:.4f}s")
             print("✅ GOAL FOUND!")
             print(render_board(curr.board, ansi=True))
+            print(render_board(init.board, ansi=True))
             return curr.seq
         exploreState(curr)
 
