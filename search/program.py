@@ -6,14 +6,12 @@ from .utils import render_board
 from queue import Queue
 from dataclasses import dataclass
 from typing import Union
-import time
-
+import heapq
 
 
 def search(
     board: dict[Coord, CellState]
 ) -> list[Action] | None:
-    start_time = time.time()
     """
     This is the entry point for your submission. You should modify this
     function to solve the search problem discussed in the Part A specification.
@@ -39,10 +37,6 @@ def search(
     # ... (your solution goes here!)
     # ...
 
-    queue = Queue()
-    #need to create a set so we don't revisit already visited states
-    visited = set()
-
     #@dataclass(frozen=True)
     class State:
         def __init__(self, board, seq):
@@ -60,7 +54,7 @@ def search(
     #explore one states board completely, if there is red do all possible moves
     def exploreState(state):
         print("\nExploring state...")
-        for coord, cell in list(state.board.items()):
+        for coord, cell in state.board.items():
             if cell.color == PlayerColor.RED:
                 print(f"  Found RED at {coord} height={cell.height}")
                 applyMoves(state, coord)
@@ -78,21 +72,66 @@ def search(
                 direction = action.direction
             )
         
-    def get_action(start_cell, target_cell, start, direction):
-        #move into empty cell
-        if target_cell is None or target_cell.is_empty:
-            return MoveAction(start, direction)
-        #merge same colour (still move)
-        if target_cell.color == start_cell.color:
-            return MoveAction(start, direction)
-        #enemy cell
-        if target_cell.color != start_cell.color:
-            if start_cell.height >= target_cell.height:
-                return EatAction(start, direction)
-            else:
-                return None
 
-        return None
+    priorityQueue = []
+    visited = set()
+    
+    count = 0 
+
+
+    init = createInitialState(board)
+    init_key = tuple(sorted((coord, cell.color, cell.height) for coord, cell in board.items()))
+
+
+    h = minAxialDistance(board) + 0
+    heapq.heappush(priorityQueue, (h, count, init))
+
+    #need to create a set so we don't revisit already visited states UPDATE: now we only keep the BEST KNOWN STATE, if there is same state but shorter g then we gogogogo replace
+    visited = set()
+
+
+    #MAIN SEARCH LOGIC STARTS HERE !
+
+    
+    visited.add(init_key)
+    print("Pushing initial state to queue") #DEBUG
+    queue.put(init)
+
+
+    while priorityQueue:
+        f, 
+
+        print("\n=== POPPED STATE ===") #DEBUG
+        print(f"Sequence length: {len(curr.seq)}") #DEBUG
+        print(render_board(curr.board, ansi=True)) #DEBUG
+
+
+        if is_goal(curr.board):
+            print("✅ GOAL FOUND!")
+            print(render_board(curr.board, ansi=True))
+            return curr.seq
+        exploreState(curr)
+
+
+        #TODOADD PUT ALL EXPLORE LOGIC HERE ie. only MINHEAP gets to decide if we explore 
+
+    return None
+
+
+
+
+
+
+        
+    def get_action(start_cell, target_cell, start, direction):
+        if target_cell is None:
+            return MoveAction(start, direction)
+        elif target_cell.color == start_cell.color:
+            return MoveAction(start, direction)
+        elif start_cell.height >= target_cell.height:
+            return EatAction(start, direction)
+        else:
+            return None
     
     def copy_board(board):
         return {
@@ -105,7 +144,6 @@ def search(
         print(f"\nTrying moves from {redCoord}") #DEBUG
         for direction in Direction:
             print(f"  Direction: {direction}") #DEBUG
-            print(f"Visited size: {len(visited)}")
             try:
                 move = MoveAction(start, direction)
                 #target_coord = move.coord + move.direction
@@ -122,45 +160,32 @@ def search(
                         target = Target.from_move(move)
                         print(f"eaten coord = {target.coord} and starting coord is = {start}")
                         print(f"    EAT move from {start} -> {target.coord}")
-                        action = get_action(start_cell, target_cell, start, direction)
-                        #skip invalid moves
-                        if action is None:
-                            continue
-                        
                         board = updateBoardMove(copy_board(state.board), start, target.coord)
+                        action = get_action(start_cell, target_cell, start, direction)
                         newState = createState(board, action, state.seq.copy())
                         board_key = board_to_key(newState.board)
                         if board_key not in visited:
                             visited.add(board_key)
                             queue.put(newState)
                             print("➕ Added new state to queue")
-                            print(render_board(newState.board, ansi=True))
                         else:
-                            print("⏭️ Duplicate detected")
-                            print(render_board(newState.board, ansi=True))
+                            print("⏭️ Skipped duplicate state")
 
                     except ValueError:
                         pass
 
                 else:
                     print(f"    Valid MOVE from {start} -> {target.coord}")
-                    action = get_action(start_cell, target_cell, start, direction)
-
-                    #Skip invalid moves 
-                    if action is None:
-                        continue
-
                     board = updateBoardMove(copy_board(state.board), start, target.coord)
+                    action = get_action(start_cell, target_cell, start, direction)
                     newState = createState(board, action, state.seq.copy())
                     board_key = board_to_key(newState.board)
                     if board_key not in visited:
                         visited.add(board_key)
                         queue.put(newState)
                         print("➕ Added new state to queue") #DEBUG
-                        print(render_board(newState.board, ansi=True))
                     else:
-                        print("⏭️ Duplicate detected")
-                        print(render_board(newState.board, ansi=True)) #DEBUG
+                        print("⏭️ Skipped duplicate state") #DEBUG
 
             except ValueError:
                 continue
@@ -168,9 +193,7 @@ def search(
     def applyMoves(state, redCoord):
         #move also handles eat
         move(state, redCoord)
-        #avoid unecessary cascade checks 
-        if state.board[redCoord].height >= 2:
-            cascade(state, redCoord)
+        #cascade(state, redCoord) TO-DO
 
     def updateBoardMove(board, start, target):
         print(f"\nUpdating board: {start} -> {target}") #DEBUG
@@ -202,73 +225,46 @@ def search(
         return True
     
     def board_to_key(board):
-        key = []
-        for r in range(8):
-            for c in range(8):
-                coord = Coord(r,c)
-                cell= board.get(coord, CellState(None, 0))
-                key.append((coord, cell.color, cell.height))
-        return tuple(key)
+        return tuple(
+            sorted((coord, cell.color, cell.height) for coord, cell in board.items())
+        )
     
-    def canPush(board, start, direction):
-        curr = start
-        while curr in board and board[curr].color is not None:
-            curr = curr + direction
-        # ❗ if we fall off → cannot push
-        return curr in board
-    
-    def cascade(state, redCoord):
-        height = state.board[redCoord].height
-        if height < 2:
-            return 
-        
-        for direction in Direction:
-            newBoard = copy_board(state.board)
-            newBoard[redCoord] = CellState(None, 0)
-            #repeatedly add the tokens, if there is a stack(or stack chain) in the way push it by one before placing the new block
-            path = redCoord
 
-            for i in range(1, height + 1):
-                try:
-                    path = path + direction # move 1 step each time
-                    cell = newBoard.get(path)
+def cascade(state, redCoord):
+    height = state.board[redCoord].height
+    if height < 2:
+        return 
+    for direction in Direction:
+        newBoard = state.board.copy()
+        newBoard.board[redCoord] = CellState(None, 0)
+        #repeatedly add the tokens, if there is a stack(or stack chain) in the way push it by one before placing the new block
+        for i in range(1, height + 1):
+            try path = redCoord + (direction * i):
+                if newBoard.path = empty
+                    newBoard[path] = CellState(RED, 1)
+                else 
+                    pushStacks(newBoard, path, direction)
+            except ValueError:
+                continue 
+#CREATING the new action and state and adding it to the queue
+        action = CascadeAction(redCoord, direction)
+        newState = createState(newBoard, action, state.seq)
+        #checking unique 
+        board_key = tuple(sorted(newBoard.items()))
+        if board_key not in visited:
+            visited.add(board_key)
+            queue.add(newState)
 
-                    if cell is None:
-                        continue
-
-                    if cell.color is None :
-                        newBoard[path] = CellState(PlayerColor.RED, 1)
-                    else:
-                        pushStacks(newBoard, path, direction)
-                        newBoard[path] = CellState(PlayerColor.RED, 1)
-
-
-                except ValueError:
-                    continue
-
-            #CREATING the new action and state and adding it to the queue
-            action = CascadeAction(redCoord, direction)
-            newState = createState(newBoard, action, state.seq.copy())
-            #checking unique 
-            #board_key = tuple(sorted(newBoard.items()))
-            board_key = board_to_key(newState.board)
-            if board_key not in visited:
-                visited.add(board_key)
-                queue.put(newState)
-
-    def pushStacks(newBoard, landingCoord, direction):
+def pushStacks(newBoard, landingCoord, direction):
         #find chain (touching stacks) need to reverse push them to avoid overwrite
         curr = landingCoord
         chain = []
-
-        #build chain
-        while curr in newBoard and newBoard[curr].color is not None: 
+        while newBoard[curr].is_stack:  
             chain.append(curr)
             try:
                 curr = curr + direction
             except ValueError:
                 break
-        
         #handle chain movement 
         chain.reverse()
         for coord in chain:
@@ -276,35 +272,35 @@ def search(
             newBoard[coord] = CellState(None,0)
             try: 
                 target = coord + direction
-                if target in newBoard:
-                    newBoard[target] = CellStateToMove
+                newBoard[target] = CellStateToMove
             except ValueError:
-                continue 
+                continue
+
+def axialDistance(ACoord, BCoord) {
+    return (abs(a.r - b.r) + abs(a.c - b.c) + abs(a.r + a.c - b.c - b.c)) // 2
+}
+
+def minAxialDistance(board) {
+    redCoords = []
+    blueCoords = []
+
+    for coord, cell in board.items():
+        if cell.color == PlayerColor.RED:
+            redCoords.append(coord)
+        if cell.color == PlayerColor.BLUE:
+            blueCoords.append(coord)
+             
+
+    #now we find min distance from any red to blue
+    minDist = float('inf')
+
+    for r in redCoords:
+        for b in blueCoords:
+            distance = axialDistance(r,b)
+
+            if d < minDist:
+                minDist = d
     
-    #MAIN SEARCH LOGIC STARTS HERE !
-
-    init = createInitialState(board)
-    init_key = tuple(sorted((coord, cell.color, cell.height) for coord, cell in board.items()))
-    visited.add(init_key)
-    print("Pushing initial state to queue") #DEBUG
-    queue.put(init)
-
-    #DEBUG
-    print("=== INITIAL BOARD ===")
-    print(render_board(board, ansi=True))
-
-    while not queue.empty():
-        curr = queue.get()
-        print("\n=== POPPED STATE ===") #DEBUG
-        print(f"Sequence length: {len(curr.seq)}") #DEBUG
-        print(render_board(curr.board, ansi=True)) #DEBUG
-        if is_goal(curr.board):
-            end_time = time.time()
-            print(f"⏱️ Time taken: {end_time - start_time:.4f}s")
-            print("✅ GOAL FOUND!")
-            print(render_board(curr.board, ansi=True))
-            return curr.seq
-        exploreState(curr)
-
-    return None
-
+    return minDist
+            
+}
