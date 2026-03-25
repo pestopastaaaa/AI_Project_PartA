@@ -92,7 +92,14 @@ def search(
                 if distance < minDist:
                     minDist = distance
 
-        return minDist
+
+        #len(blueCoords) * 10
+
+
+
+        return 0.2*minDist + 0.8*len(blueCoords)
+    
+    
     
     #gets the action the put into the State for the seq 
     def get_action(start_cell, target_cell, start, direction):
