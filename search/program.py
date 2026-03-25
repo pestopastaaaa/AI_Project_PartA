@@ -53,7 +53,7 @@ def search(
     
     #explore one states board completely, if there is red do all possible moves
     def exploreState(state, priorityQueue, visited, count):
-        print("\nExploring state...")
+        #print("\nExploring state...")
         for coord, cell in state.board.items():
             if cell.color == PlayerColor.RED:
                 move(state, coord, priorityQueue, visited, count)
@@ -66,13 +66,13 @@ def search(
                 return False
         return True
     
-    #Calculate axial distance between two coords
-    def axialDistance(a, b):
-        return (abs(a.r - b.r) + abs(a.c - b.c) + abs(a.r + a.c - b.c - b.c)) // 2
+
+    def manDistance(a,b):
+        return abs(a.r - b.r) + abs(a.c - b.c)
 
     #goes through the board and finds axial distance between red and blue coords
     #returns the smallest axial distance on the board bw red and blue piece
-    def minAxialDistance(board):
+    def minManDistance(board):
         redCoords = []
         blueCoords = []
 
@@ -88,7 +88,7 @@ def search(
 
         for r in redCoords:
             for b in blueCoords:
-                distance = axialDistance(r,b)
+                distance = manDistance(r,b)
                 if distance < minDist:
                     minDist = distance
 
@@ -117,14 +117,14 @@ def search(
     def move(state, redCoord, priorityQueue, visited, count):
 
         start = redCoord
-        print(f"\nTrying moves from {redCoord}") #DEBUG
+        #print(f"\nTrying moves from {redCoord}") #DEBUG
         for direction in Direction:
-            print(f"  Direction: {direction}") #DEBUG
+            #print(f"  Direction: {direction}") #DEBUG
             try:
                 move = MoveAction(start, direction)
                 #target_coord = move.coord + move.direction
                 target = Target.from_move(move)
-                print(f"target coord = {target.coord} and start coord is = {start}") #DEBUG
+                #print(f"target coord = {target.coord} and start coord is = {start}") #DEBUG
                 #can access target_coord by target.coord
 
                 target_cell = state.board.get(target.coord)
@@ -134,8 +134,8 @@ def search(
                     try:
                         move = EatAction(start, direction)
                         target = Target.from_move(move)
-                        print(f"eaten coord = {target.coord} and starting coord is = {start}")
-                        print(f"    EAT move from {start} -> {target.coord}")
+                        #print(f"eaten coord = {target.coord} and starting coord is = {start}")
+                        #print(f"    EAT move from {start} -> {target.coord}")
                         board = updateBoardMove(copy_board(state.board), start, target.coord)
                         action = get_action(start_cell, target_cell, start, direction)
                         newState = createState(board, action, state.seq.copy())
@@ -143,18 +143,18 @@ def search(
                         
                         if board_key not in visited or len(newState.seq) < visited[board_key]:
                             visited[board_key] = len(newState.seq)
-                            priority = len(newState.seq) + minAxialDistance(newState.board)
+                            priority = len(newState.seq) + minManDistance(newState.board)
                             count[0] += 1
                             heapq.heappush(priorityQueue, (priority, count[0], newState))
-                            print("➕ Added new state to queue")
-                        else:
-                            print("⏭️ Skipped duplicate state")
+                            #print("➕ Added new state to queue")
+                        #else:
+                            #print("⏭️ Skipped duplicate state")
 
                     except ValueError:
                         pass
 
                 else:
-                    print(f"    Valid MOVE from {start} -> {target.coord}")
+                    #print(f"    Valid MOVE from {start} -> {target.coord}")
                     board = updateBoardMove(copy_board(state.board), start, target.coord)
                     action = get_action(start_cell, target_cell, start, direction)
                     newState = createState(board, action, state.seq.copy())
@@ -162,12 +162,13 @@ def search(
                     
                     if board_key not in visited or len(newState.seq) < visited[board_key]:
                         visited[board_key] = len(newState.seq)
-                        priority = len(newState.seq) + minAxialDistance(newState.board)
+                        priority = len(newState.seq) + minManDistance(newState.board)
                         count[0] += 1
                         heapq.heappush(priorityQueue, (priority, count[0], newState))
-                        print("➕ Added new state to queue") #DEBUG
-                    else:
-                        print("⏭️ Skipped duplicate state") #DEBUG
+                        #print("➕ Added new state to queue") #DEBUG
+                    #else:
+
+                        #print("⏭️ Skipped duplicate state") #DEBUG
 
             except ValueError:
                 continue
@@ -176,7 +177,7 @@ def search(
     
     #Updates the board depending on the move
     def updateBoardMove(board, start, target):
-        print(f"\nUpdating board: {start} -> {target}") #DEBUG
+        #print(f"\nUpdating board: {start} -> {target}") #DEBUG
         start_cell = board[start]
         target_cell = board.get(target) 
 
@@ -196,14 +197,15 @@ def search(
             else:
                 return board
         
-        board[start] = CellState(None, 0)
+        #board[start] = CellState(None, 0)
+        del board[start]
         return board
 
     
     #This gives a unique tuple key for the board
     def board_to_key(board):
         return tuple(
-            sorted((coord, cell.color, cell.height) for coord, cell in board.items())
+            sorted((coord, cell.color, cell.height) for coord, cell in board.items() if cell.color is not None)
         )
 
     def cascade(state, redCoord ,priorityQueue, visited, count):
@@ -212,11 +214,12 @@ def search(
             return 
         for direction in Direction:
             newBoard = copy_board(state.board)
-            newBoard[redCoord] = CellState(None, 0)
+            del newBoard[redCoord]
             #repeatedly add the tokens, if there is a stack(or stack chain) in the way push it by one before placing the new block
+            path = redCoord
             for i in range(1, height + 1):
                 try: 
-                    path = redCoord + (direction * i)
+                    path = path + direction
 
                     if path in newBoard and newBoard[path].is_stack:
                         pushStacks(newBoard, path, direction)
@@ -224,7 +227,7 @@ def search(
                     newBoard[path] = CellState(PlayerColor.RED, 1)
 
                 except ValueError:
-                    continue 
+                    break  
                     
             #CREATING the new action and state and adding it to the queue
             action = CascadeAction(redCoord, direction)
@@ -234,7 +237,7 @@ def search(
             boardKey = board_to_key(newBoard)
             if boardKey not in visited or len(newState.seq) < visited[boardKey]:
 
-                h = minAxialDistance(newBoard)
+                h = minManDistance(newBoard)
                 f = len(newState.seq) + h
                 visited[boardKey] = len(newState.seq)
      
@@ -249,7 +252,7 @@ def search(
         #find chain (touching stacks) need to reverse push them to avoid overwrite
         curr = landingCoord
         chain = []
-        while newBoard[curr].is_stack:
+        while curr in newBoard and newBoard[curr].is_stack:
             chain.append(curr)
             try:
                 curr = curr + direction
@@ -259,7 +262,7 @@ def search(
         chain.reverse()
         for coord in chain:
             CellStateToMove = newBoard[coord]
-            newBoard[coord] = CellState(None,0)
+            del newBoard[coord]
             try: 
                 target = coord + direction
                 newBoard[target] = CellStateToMove
@@ -295,7 +298,7 @@ def search(
 
 
     visited[init_key] = 0
-    h = minAxialDistance(board) + 0
+    h = minManDistance(board) + 0
     heapq.heappush(priorityQueue, (h, count[0], init))
 
     
@@ -306,10 +309,18 @@ def search(
     while priorityQueue:
         h, _, curr = heapq.heappop(priorityQueue)
         if is_goal(curr.board):
+
+
+            print(f"Visited states: {len(visited)}")
+            print(render_board(curr.board, ansi=True))
             return curr.seq
         
         exploreState(curr, priorityQueue, visited, count)
+        
 
+
+
+    print(f"count = {count[0]}")
     return None
 
     
