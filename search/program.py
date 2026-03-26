@@ -78,9 +78,29 @@ def search(
 
         for coord, cell in board.items():
             if cell.color == PlayerColor.RED:
-                redCoords.append(coord)
+                redCoords.append((coord, cell.height))
             if cell.color == PlayerColor.BLUE:
-                blueCoords.append(coord)
+                blueCoords.append((coord, cell.height))
+
+        total = 0
+
+        for b_coord, b_height in blueCoords:
+            best = float('inf')
+
+            for r_coord, r_height in redCoords:
+                distance = manDistance(r_coord,b_coord)
+
+                #if red can't eat blue yet, we punish them 😈
+                if r_height < b_height:
+                    #we can change this weighting factor of 2
+                    distance += (b_height - r_height) * 2
+                
+                best = min (best, distance)
+            
+            total += best 
+        
+        return total 
+            
             
 
         #now we find min distance from any red to blue
