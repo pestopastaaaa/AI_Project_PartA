@@ -65,13 +65,14 @@ def search(
             if cell.color == PlayerColor.BLUE:
                 return False
         return True
-    
+
 
     def manDistance(a,b):
         return abs(a.r - b.r) + abs(a.c - b.c)
 
     #goes through the board and finds axial distance between red and blue coords
     #returns the smallest axial distance on the board bw red and blue piece
+
     def minManDistance(board):
         redCoords = []
         blueCoords = []
@@ -81,6 +82,9 @@ def search(
                 redCoords.append((coord, cell.height))
             if cell.color == PlayerColor.BLUE:
                 blueCoords.append((coord, cell.height))
+        
+        if not blueCoords:
+            return 0
 
         total = 0
 
@@ -90,34 +94,33 @@ def search(
             for r_coord, r_height in redCoords:
                 distance = manDistance(r_coord,b_coord)
 
-                #if red can't eat blue yet, we punish them 😈
+                #walk normally
+                standard_cost = distance 
                 if r_height < b_height:
-                    #we can change this weighting factor of 2
-                    distance += (b_height - r_height) * 2
+
+                #if red can't eat blue yet, we punish them 😈
+                #height deficit - how many merges we need 
+                height_gap = max(0, b_height - r_height)
+                #if r_height < b_height:
+                    #distance += (b_height - r_height) 
+
+
+                #cascade
+                if r_coord.r == b_coord.r or r_coord.c == b_coord.c:
+                    cascade_cost = 1
+                else:
+                    cascade_cost = float('inf')
                 
-                best = min (best, distance)
+                cost = min(distance + height_gap, cascade_cost + height_gap)
+                
+                best = min(best, cost)
             
-            total += best 
+            total  += best
         
         return total 
             
-            
-
-        #now we find min distance from any red to blue
-        minDist = float('inf')
-
-        for r in redCoords:
-            for b in blueCoords:
-                distance = manDistance(r,b)
-                if distance < minDist:
-                    minDist = distance
 
 
-        #len(blueCoords) * 10
-
-
-
-        return 0.2*minDist + 0.8*len(blueCoords)
     
     
     
