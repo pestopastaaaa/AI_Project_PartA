@@ -52,8 +52,7 @@ def search(
     def g(state):
         return len(state.seq)
     
-    def f(state):
-        return g(state) + heuristic(state.board)
+   
 
 
     def expand(state):
@@ -83,16 +82,15 @@ def search(
                 target = coord + direction
                 target_cell = state.board.get(target)
 
-                #new_board = copy_board(state.board)
-
                 #decide action
                 if target_cell and target_cell.color == PlayerColor.BLUE: 
-                    if start_cell.height >= target_cell.height:
-                        action = EatAction(coord, direction)
-                    else:
+                    if start_cell.height < target_cell.height:
                         continue
+                    action = EatAction(coord, direction)
+                  
                 else:
                     action = MoveAction(coord, direction)
+                
                 
                 new_board = updateBoardMove(copy_board(state.board), coord, target)
 
@@ -148,17 +146,19 @@ def search(
     
     def push_state(state):
         key = board_to_key(state.board)
-        heuristic_val = heuristic(state.board)
         cost = g(state)
 
         if key not in visited or cost < visited[key]:
+            heuristic_val = heuristic(state.board)
             visited[key] = cost
             count[0] += 1
 
+            f = cost + heuristic_val
+
             heapq.heappush(priorityQueue, (
-                           f(state), 
+                           f, 
                            heuristic_val,
-                           cost,
+                           -cost,
                            count[0],
                            state))
     
@@ -180,7 +180,7 @@ def search(
     #goes through the board and finds axial distance between red and blue coords
     #returns the smallest axial distance on the board bw red and blue piece
 
-    
+
 
 
     def heuristic(board):
@@ -197,18 +197,32 @@ def search(
         if not blueCoords:
             return 0
         
+        if not redCoords:
+            return 9999
+        
         max_min_dist = float('inf')
         redHeightMinDist = 1
-        
-        for b_coord, b_height in blueCoords:
-            for r_coord, r_height in redCoords:
-                d_r = manDistance(b_coord, r_coord)
-                if d_r < max_min_dist:
-                    max_min_dist = d_r
-                    redHeightMinDist = r_height
 
-        #we divide here because we need to account for cascade to remain admissable     
-        return max_min_dist // redHeightMinDist
+        H_max_red = max(h for _, h in redCoords)
+        H_min_blue = max(h for _, h in blueCoords)
+
+        #Merge penalty
+        h_merge = 1 if H_max_red < H_min_blue else 0
+
+        max_bottleneck = 0
+        
+        
+        for b_coord, _ in blueCoords:
+                best_reach_for_this_blue = min(
+                    max(1,manDistance(b_coord, r_coord) - r_h + 1)
+                    for r_coord, r_h in redCoords)
+
+                if best_reach_for_this_blue > max_bottleneck:
+                    max_bottleneck = best_reach_for_this_blue
+        
+        return h_merge + int(max_bottleneck)
+            
+
         
     
 
@@ -221,11 +235,16 @@ def search(
 
     #sorry i did write this :(, it's curly brackets cus smth abt a dict
     def copy_board(board):
+        return board.copy() 
+
+
+        """"
+        COULD BE ERROR 
         return{
             coord: CellState(cell.color, cell.height)
             for coord, cell in board.items()
         }
-        
+        """
     
 
     
@@ -329,13 +348,11 @@ def search(
             print(render_board(curr.board, ansi=True))
             return curr.seq
         
-        #exploreState(curr, priorityQueue, visited, count)
-        expand(curr)
+        curr_key = board_to_key(curr.board)
         
-
-
-
-    print(f"count = {count[0]}")
+        if curr_key not in visited or len(curr.seq) <= visited[curr_key]:
+            expand(curr)
+        
     return None
 
     
