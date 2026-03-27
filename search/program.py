@@ -44,77 +44,98 @@ def search(
             self.board = board
             self.seq = seq
 
-    def createInitialState(board):
-        initState = State(board=board, seq=[])
-        return initState
     
-    def createState(board, action, seq):
-        newState = State(board=board, seq=seq + [action])
-        return newState
+    def create_state(board, seq):
+        return State(board, seq)
     
     
+    def g(state):
+        return len(state.seq)
     
+    def f(state):
+        return g(state) + minManDistance(state.board)
 
-    
-    #explore one states board completely, if there is red do all possible moves
-    def exploreState(state, priorityQueue, visited, count):
+
+    def expand(state):
         red_pieces = sorted(
-            [coord for coord, cell in state.board.items()
-            if cell.color == PlayerColor.RED],
-            key=lambda c: (c.r, c.c)
+            [c for c, cell in state.board.items()
+             if cell.color == PlayerColor.RED],
+             key=lambda c: (c.r, c.c)
         )
 
-        #  PHASE 1: CASCADE FIRST
+        #CASCADE FIRST
         for coord in red_pieces:
-            cascade(state, coord, priorityQueue, visited, count)
+            for new_state in generate_cascade(state, coord):
+                push_state(new_state)
 
-        #  PHASE 2: EAT
+        #MOVE / EAT
         for coord in red_pieces:
-            move(state, coord, priorityQueue, visited, count)
+            for new_state in generate_moves(state, coord):
+                push_state(new_state)
+    
+    #GENERATES MOVES
+    def generate_moves(state, coord):
+        results = []
+        start_cell = state.board[coord]
 
-        #  NO special "eat only" early return anymore
-        
+        for direction in Direction:
+            try:
+                move = MoveAction(coord, direction)
+                target = coord + direction
+                target_cell = state.board.get(target)
 
+                new_board = copy_board(state.board)
 
-
-    """"
-    def exploreState(state, priorityQueue, visited, count):
-        red_pieces = [
-            coord for coord, cell in state.board.items()
-            if cell.color == PlayerColor.RED
-        ]
-
-        red_pieces = sorted(red_pieces, key=lambda c: (c.r, c.c))
-
-        # PHASE 1: try ALL EAT moves
-        did_any_eat = False
-        for coord in red_pieces:
-            did_eat = move(state, coord, priorityQueue, visited, count)
-            if did_eat:
-                did_any_eat = True
-
-
-
-        # PHASE 2: allow normal moves
-        for coord in red_pieces:
-            move(state, coord, priorityQueue, visited, count)
-
-        # PHASE 3: allow cascade LAST
-        for coord in red_pieces:
-            cascade(state, coord, priorityQueue, visited, count)
-            """
-
-
-
-    """
-    def exploreState(state, priorityQueue, visited, count):
-        #print("\nExploring state...")
-        for coord, cell in sorted(state.board.items(), key=lambda x: (x[0].r, x[0].c)):
-            if cell.color == PlayerColor.RED:
+                #decide action
+                if target_cell and target_cell.color == PlayerColor.BLUE and start_cell.height >= target_cell.height:
+                    action = EatAction(coord, direction)
+                else:
+                    action = MoveAction(coord, direction)
                 
-                move(state, coord, priorityQueue, visited, count)
-                cascade(state, coord, priorityQueue, visited, count)
-    """
+                new_board = updateBoardMove(new_board, coord, target)
+
+                new_seq = state.seq + [action]
+                results.append(create_state(new_board, new_seq))
+
+            except ValueError:
+                continue
+        
+        return results
+    
+    #GENERATES CASCADE
+    def generate_cascade(state, coord):
+        results = []
+        height = state.board[coord].height
+
+        if height < 2:
+            return results
+        
+        for direction in Direction:
+            new_board = copy_board(state.board)
+            del new_board[coord]
+
+            path = coord
+
+            for i in range(1, height + 1):
+                try:
+                    path = path + direction
+
+                    if path in new_board and new_board[path].is_stack:
+                        pushStacks(new_board, path, direction)
+
+                    new_board[path] = CellState(PlayerColor.RED, 1)
+                
+                except ValueError:
+                    break
+            action = CascadeAction(coord, direction)
+            new_seq = state.seq + [action]
+
+            results.append(create_state(new_board, new_seq))
+        
+        return results
+
+
+        
                 
     # the goal is having no blue pieces left
     def is_goal(board):
@@ -122,6 +143,21 @@ def search(
             if cell.color == PlayerColor.BLUE:
                 return False
         return True
+    
+    def push_state(state):
+        key = board_to_key(state.board)
+        cost = g(state)
+
+        if key not in visited or cost < visited[key]:
+            visited[key] = cost
+            count[0] += 1
+
+            heapq.heappush(priorityQueue, (
+                           f(state),
+                           action_priority(state.seq[-1]) if state.seq else 0,
+                           cost,
+                           count[0],
+                           state))
     
     
 
@@ -204,55 +240,6 @@ def search(
 
         return max(h1, h2, h3, h4, h5, h6)
 
-    """"
-        total = 0
-
-        for b_coord, b_height in blueCoords:
-            best = float('inf')
-
-            for r_coord, r_height in redCoords:
-                distance = manDistance(r_coord,b_coord)
-
-                cost = distance
-
-                if r_height < b_height:
-                    cost += (b_height - r_height)
-                
-                best = min(best, cost)
-                
-
-            total += best
-
-
-        return total
-        """
-
-
-
-                #if red can't eat blue yet, we punish them 😈
-                #height deficit - how many merges we need 
-                #height_gap = max(0, b_height - r_height)
-                #if r_height < b_height:
-                    #distance += (b_height - r_height) 
-
-
-                #cascade
-    """"
-                if r_coord.r == b_coord.r or r_coord.c == b_coord.c:
-                    cascade_cost = 1
-                else:
-                    cascade_cost = float('inf')
-                
-                cost = min(distance + height_gap, cascade_cost + height_gap)
-                
-                best = min(best, cost)
-            
-            total  += best
-        
-        return total 
-            """
-
-
     def action_priority(action):
         if isinstance(action, CascadeAction):
             return 0   # BEST
@@ -263,16 +250,7 @@ def search(
         return 3
     
     
-    #gets the action the put into the State for the seq 
-    def get_action(start_cell, target_cell, start, direction):
-        if target_cell is None:
-            return MoveAction(start, direction)
-        elif target_cell.color == start_cell.color:
-            return MoveAction(start, direction)
-        elif start_cell.height >= target_cell.height:
-            return EatAction(start, direction)
-        else:
-            return None
+
 
     #sorry i did write this :(, it's curly brackets cus smth abt a dict
     def copy_board(board):
@@ -283,78 +261,6 @@ def search(
         
     
 
-    def move(state, redCoord, priorityQueue, visited, count):
-
-        start = redCoord
-
-        #print(f"\nTrying moves from {redCoord}") #DEBUG
-        for direction in Direction:
-            #print(f"  Direction: {direction}") #DEBUG
-            try:
-                move = MoveAction(start, direction)
-                #target_coord = move.coord + move.direction
-                target = Target.from_move(move)
-                #print(f"target coord = {target.coord} and start coord is = {start}") #DEBUG
-                #can access target_coord by target.coord
-
-                target_cell = state.board.get(target.coord)
-                start_cell = state.board[start]
-
-                if(target_cell is not None and target_cell.color is not None and target_cell.color == PlayerColor.BLUE and start_cell.height >= target_cell.height):
-                    try:
-                        move = EatAction(start, direction)
-                        target = Target.from_move(move)
-                        #print(f"eaten coord = {target.coord} and starting coord is = {start}")
-                        #print(f"    EAT move from {start} -> {target.coord}")
-                        board = updateBoardMove(copy_board(state.board), start, target.coord)
-                        action = get_action(start_cell, target_cell, start, direction)
-                        newState = createState(board, action, state.seq.copy())
-                        board_key = board_to_key(newState.board)    
-
-                        
-                        if board_key not in visited or len(newState.seq) < visited[board_key]:
-                            visited[board_key] = len(newState.seq)
-                            priority = len(newState.seq) + minManDistance(newState.board)
-                            count[0] += 1
-                            heapq.heappush(priorityQueue, (
-                                priority, 
-                                action_priority(newState.seq[-1]) if newState.seq else 0,
-                                len(newState.seq),
-                                count[0], 
-                                newState))
-                            #print("➕ Added new state to queue")
-                        #else:
-                            #print("⏭️ Skipped duplicate state")
-
-                    except ValueError:
-                        pass
-
-                else:
-                    #print(f"    Valid MOVE from {start} -> {target.coord}")
-                    board = updateBoardMove(copy_board(state.board), start, target.coord)
-                    action = get_action(start_cell, target_cell, start, direction)
-                    newState = createState(board, action, state.seq.copy())
-                    board_key = board_to_key(newState.board)
-                    
-                    if board_key not in visited or len(newState.seq) < visited[board_key]:
-                        visited[board_key] = len(newState.seq)
-                        priority = len(newState.seq) + minManDistance(newState.board)
-                        count[0] += 1
-                        heapq.heappush(priorityQueue, (
-                                priority, 
-                                action_priority(newState.seq[-1]) if newState.seq else 0,
-                                len(newState.seq),
-                                count[0], 
-                                newState))
-                        #print("➕ Added new state to queue") #DEBUG
-                    #else:
-
-                        #print("⏭️ Skipped duplicate state") #DEBUG
-
-            except ValueError:
-                continue
-        
-        return count
     
     #Updates the board depending on the move
     def updateBoardMove(board, start, target):
@@ -386,53 +292,12 @@ def search(
     #This gives a unique tuple key for the board
     def board_to_key(board):
         return tuple(
-            sorted((coord, cell.color, cell.height) for coord, cell in board.items() if cell.color is not None)
+            sorted((coord, cell.color, cell.height) 
+                    for coord, cell in board.items() 
+                    if cell.color is not None)
         )
 
-    def cascade(state, redCoord ,priorityQueue, visited, count):
-        height = state.board[redCoord].height
-        if height < 2:  
-            return 
-        for direction in Direction:
-            newBoard = copy_board(state.board)
-            del newBoard[redCoord]
-            #repeatedly add the tokens, if there is a stack(or stack chain) in the way push it by one before placing the new block
-            path = redCoord
-            for i in range(1, height + 1):
-                try: 
-                    path = path + direction
 
-                    if path in newBoard and newBoard[path].is_stack:
-                        pushStacks(newBoard, path, direction)
-
-                    newBoard[path] = CellState(PlayerColor.RED, 1)
-
-                except ValueError:
-                    break  
-                    
-            #CREATING the new action and state and adding it to the queue
-            action = CascadeAction(redCoord, direction)
-            #newState = createState(newBoard, action, state.seq)
-            newState = createState(newBoard, action, state.seq.copy())
-            
-            #checking unique 
-            boardKey = board_to_key(newBoard)
-            if boardKey not in visited or len(newState.seq) < visited[boardKey]:
-
-                h = minManDistance(newBoard)
-                f = len(newState.seq) + h
-                visited[boardKey] = len(newState.seq)
-     
-                count[0] += 1 
-                heapq.heappush(priorityQueue, (
-                                f, 
-                                action_priority(newState.seq[-1]) if newState.seq else 0,
-                                len(newState.seq),
-                                count[0], 
-                                newState))
-        
-
-        return count
 
 
     def pushStacks(newBoard, landingCoord, direction):
@@ -456,40 +321,29 @@ def search(
             except ValueError:
                 continue
     
-    
-    #Target data class stores the coord and direction of where the piece has been moved 
-    @dataclass
-    class Target:
-        coord : Coord
-        direction : Direction
-
-        @classmethod
-        def from_move(cls, action : Union[MoveAction, EatAction]):
-            return cls(
-                coord = action.coord + action.direction,
-                direction = action.direction
-            )
-        
 
 
     ### this is where the main queue logic and search logic is going ###
 
     priorityQueue = []
     visited = {}
-    
     count = [0] 
 
 
-    init = createInitialState(board)
-    init_key = board_to_key(init.board)
+    #init = createInitialState(board)
+    init = create_state(board, [])
 
 
-    visited[init_key] = 0
-    h = minManDistance(board) + 0
+
+
     #h = count_blue_clusters(board)
 
     #what would the action priority even be for an initial state? 
     #would it be 3, because that's what it returns if not eat, move or cascade 
+
+    push_state(init)
+
+    """"
     heapq.heappush(priorityQueue, 
         (h, 
          0,
@@ -497,6 +351,7 @@ def search(
          count[0], 
          init
     ))
+    """
 
     
 
@@ -504,7 +359,7 @@ def search(
     
 
     while priorityQueue:
-        h, _, _, _, curr = heapq.heappop(priorityQueue)
+        _, _, _, _, curr = heapq.heappop(priorityQueue)
         if is_goal(curr.board):
 
 
@@ -512,7 +367,8 @@ def search(
             print(render_board(curr.board, ansi=True))
             return curr.seq
         
-        exploreState(curr, priorityQueue, visited, count)
+        #exploreState(curr, priorityQueue, visited, count)
+        expand(curr)
         
 
 
