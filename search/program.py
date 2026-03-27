@@ -80,19 +80,21 @@ def search(
 
         for direction in Direction:
             try:
-                move = MoveAction(coord, direction)
                 target = coord + direction
                 target_cell = state.board.get(target)
 
-                new_board = copy_board(state.board)
+                #new_board = copy_board(state.board)
 
                 #decide action
-                if target_cell and target_cell.color == PlayerColor.BLUE and start_cell.height >= target_cell.height:
-                    action = EatAction(coord, direction)
+                if target_cell and target_cell.color == PlayerColor.BLUE: 
+                    if start_cell.height >= target_cell.height:
+                        action = EatAction(coord, direction)
+                    else:
+                        continue
                 else:
                     action = MoveAction(coord, direction)
                 
-                new_board = updateBoardMove(new_board, coord, target)
+                new_board = updateBoardMove(copy_board(state.board), coord, target)
 
                 new_seq = state.seq + [action]
                 results.append(create_state(new_board, new_seq))
@@ -146,6 +148,7 @@ def search(
     
     def push_state(state):
         key = board_to_key(state.board)
+        heuristic_val = heuristic(state.board)
         cost = g(state)
 
         if key not in visited or cost < visited[key]:
@@ -153,8 +156,8 @@ def search(
             count[0] += 1
 
             heapq.heappush(priorityQueue, (
-                           f(state),
-                           action_priority(state.seq[-1]) if state.seq else 0,
+                           f(state), 
+                           heuristic_val,
                            cost,
                            count[0],
                            state))
@@ -177,6 +180,9 @@ def search(
     #goes through the board and finds axial distance between red and blue coords
     #returns the smallest axial distance on the board bw red and blue piece
 
+    
+
+
     def heuristic(board):
         redCoords = []
         blueCoords = []
@@ -191,63 +197,24 @@ def search(
         if not blueCoords:
             return 0
         
-        #precompute values
-        k = len(blueCoords) # no. of blue stacks
-        T = sum(h for _, h in blueCoords) # total blue tokens
-        H_max = max((h for _, h in redCoords), default = 1)
-
-        # h1 = number of stacks
-        h1 = k
-
-        # h2 = token / cascade bound
-        h2 = math.ceil(T / H_max)
-
-        # h3, h4, h5, h6
-        h3 = 0
-        h4 = 0
-        h5 = 0
-        h6 = 0 # max over blues
-
-        for b_coord, b_height in blueCoords:
-
-            #distance to closest red
-            if redCoords:
-                d_r = min(manDistance(b_coord, r_coord) for r_coord, _ in redCoords)
-            else:
-                d_r = 0 # shouldn't happen in valid states
-            
-            #distance to edge
-            d_e = dist_to_edge(b_coord)
-
-            # h3
-            h3 = max(h3, max(1, d_r))
-
-            #h4
-            h4 = max(h4, max(
-                1, 
-                d_r - 1,
-                d_e - H_max + 1
-            ))
-
-            #h5
-            h5 = max(h5, max(1, b_height - H_max))
-
-            #h6
-            h6 = max(h6, d_r)
-
+        max_min_dist = float('inf')
+        redHeightMinDist = 1
         
-        #final combined heuristic
+        for b_coord, b_height in blueCoords:
+            for r_coord, r_height in redCoords:
+                d_r = manDistance(b_coord, r_coord)
+                if d_r < max_min_dist:
+                    max_min_dist = d_r
+                    redHeightMinDist = r_height
 
-        return max(h1, h2, h3, h4, h5, h6)
+        #we divide here because we need to account for cascade to remain admissable     
+        return max_min_dist // redHeightMinDist
+        
+    
 
-    def action_priority(action):
-        if isinstance(action, CascadeAction):
-            return 0   # BEST
-        elif isinstance(action, EatAction):
-            return 1
-        elif isinstance(action, MoveAction):
-            return 2   # WORST
-        return 3
+
+    
+
     
     
 
@@ -321,6 +288,11 @@ def search(
             except ValueError:
                 continue
     
+
+
+
+
+
 
 
     ### this is where the main queue logic and search logic is going ###
