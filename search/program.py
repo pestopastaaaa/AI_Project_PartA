@@ -48,13 +48,13 @@ def search(
     def create_state(board, seq):
         return State(board, seq)
     
-    
+    #g(n)
     def g(state):
         return len(state.seq)
     
    
 
-
+    #explore a state
     def expand(state):
         red_pieces = sorted(
             [c for c, cell in state.board.items()
@@ -144,6 +144,7 @@ def search(
                 return False
         return True
     
+    #pushing state to priority queue
     def push_state(state):
         key = board_to_key(state.board)
         cost = g(state)
