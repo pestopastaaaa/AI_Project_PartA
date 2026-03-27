@@ -53,7 +53,7 @@ def search(
         return len(state.seq)
     
     def f(state):
-        return g(state) + minManDistance(state.board)
+        return g(state) + heuristic(state.board)
 
 
     def expand(state):
@@ -177,7 +177,7 @@ def search(
     #goes through the board and finds axial distance between red and blue coords
     #returns the smallest axial distance on the board bw red and blue piece
 
-    def minManDistance(board):
+    def heuristic(board):
         redCoords = []
         blueCoords = []
 
@@ -220,17 +220,17 @@ def search(
             d_e = dist_to_edge(b_coord)
 
             # h3
-            h3 += max(1, d_r)
+            h3 = max(h3, max(1, d_r))
 
             #h4
-            h4 += max(
+            h4 = max(h4, max(
                 1, 
                 d_r - 1,
                 d_e - H_max + 1
-            )
+            ))
 
             #h5
-            h5 += max(1, b_height - H_max)
+            h5 = max(h5, max(1, b_height - H_max))
 
             #h6
             h6 = max(h6, d_r)
