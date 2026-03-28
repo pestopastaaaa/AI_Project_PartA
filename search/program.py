@@ -48,14 +48,13 @@ def search(
     def create_state(board, seq):
         return State(board, seq)
     
-    
+    #g(n)
     def g(state):
         return len(state.seq)
     
-    def f(state):
-        return g(state) + minManDistance(state.board)
+   
 
-
+    #explore a state
     def expand(state):
         red_pieces = sorted(
             [c for c, cell in state.board.items()
@@ -80,19 +79,20 @@ def search(
 
         for direction in Direction:
             try:
-                move = MoveAction(coord, direction)
                 target = coord + direction
                 target_cell = state.board.get(target)
 
-                new_board = copy_board(state.board)
-
                 #decide action
-                if target_cell and target_cell.color == PlayerColor.BLUE and start_cell.height >= target_cell.height:
+                if target_cell and target_cell.color == PlayerColor.BLUE: 
+                    if start_cell.height < target_cell.height:
+                        continue
                     action = EatAction(coord, direction)
+                  
                 else:
                     action = MoveAction(coord, direction)
                 
-                new_board = updateBoardMove(new_board, coord, target)
+                
+                new_board = updateBoardMove(copy_board(state.board), coord, target)
 
                 new_seq = state.seq + [action]
                 results.append(create_state(new_board, new_seq))
@@ -144,23 +144,37 @@ def search(
                 return False
         return True
     
+    #pushing state to priority queue
     def push_state(state):
         key = board_to_key(state.board)
         cost = g(state)
 
         if key not in visited or cost < visited[key]:
+            heuristic_val = heuristic(state.board)
             visited[key] = cost
             count[0] += 1
 
+            f = cost + heuristic_val
+
+            t_dist = total_dist_sum(state.board)
             heapq.heappush(priorityQueue, (
-                           f(state),
-                           action_priority(state.seq[-1]) if state.seq else 0,
-                           cost,
+                           f, 
+                           heuristic_val,
+                           t_dist,
+                           -cost,
                            count[0],
                            state))
     
     
 
+    def total_dist_sum(board):
+        # Sum of all (min reach to each blue)
+        # This helps the AI prefer a state where it's 1 step closer to ANY blue
+        # even if the 'hardest' blue hasn't changed.
+        reds = [(c, cell.height) for c, cell in board.items() if cell.color == PlayerColor.RED]
+        blues = [c for c, cell in board.items() if cell.color == PlayerColor.BLUE]
+        if not blues or not reds: return 0
+        return sum(min(manDistance(b, r_c) for r_c, _ in reds) for b in blues)
 
 
 
@@ -177,7 +191,10 @@ def search(
     #goes through the board and finds axial distance between red and blue coords
     #returns the smallest axial distance on the board bw red and blue piece
 
-    def minManDistance(board):
+
+
+
+    def heuristic(board):
         redCoords = []
         blueCoords = []
 
@@ -191,74 +208,57 @@ def search(
         if not blueCoords:
             return 0
         
-        #precompute values
-        k = len(blueCoords) # no. of blue stacks
-        T = sum(h for _, h in blueCoords) # total blue tokens
-        H_max = max((h for _, h in redCoords), default = 1)
+        if not redCoords:
+            return 9999
+        
+        max_min_dist = float('inf')
+        redHeightMinDist = 1
 
-        # h1 = number of stacks
-        h1 = k
+        H_max_red = max(h for _, h in redCoords)
+        H_min_blue = max(h for _, h in blueCoords)
 
-        # h2 = token / cascade bound
-        h2 = math.ceil(T / H_max)
+        #Merge penalty
+        h_merge = 1 if H_max_red < H_min_blue else 0
 
-        # h3, h4, h5, h6
-        h3 = 0
-        h4 = 0
-        h5 = 0
-        h6 = 0 # max over blues
+        max_bottleneck = 0
 
-        for b_coord, b_height in blueCoords:
-
-            #distance to closest red
-            if redCoords:
-                d_r = min(manDistance(b_coord, r_coord) for r_coord, _ in redCoords)
-            else:
-                d_r = 0 # shouldn't happen in valid states
-            
-            #distance to edge
-            d_e = dist_to_edge(b_coord)
-
-            # h3
-            h3 += max(1, d_r)
-
-            #h4
-            h4 += max(
-                1, 
-                d_r - 1,
-                d_e - H_max + 1
-            )
-
-            #h5
-            h5 += max(1, b_height - H_max)
-
-            #h6
-            h6 = max(h6, d_r)
+        #Cluster penalty
 
         
-        #final combined heuristic
+        
+        for b_coord, _ in blueCoords:
+                best_reach_for_this_blue = min(
+                    max(1,manDistance(b_coord, r_coord) - r_h + 1)
+                    for r_coord, r_h in redCoords)
 
-        return max(h1, h2, h3, h4, h5, h6)
+                if best_reach_for_this_blue > max_bottleneck:
+                    max_bottleneck = best_reach_for_this_blue
+        
+        return h_merge + int(max_bottleneck)
+            
 
-    def action_priority(action):
-        if isinstance(action, CascadeAction):
-            return 0   # BEST
-        elif isinstance(action, EatAction):
-            return 1
-        elif isinstance(action, MoveAction):
-            return 2   # WORST
-        return 3
+        
+    
+
+
+    
+
     
     
 
 
     #sorry i did write this :(, it's curly brackets cus smth abt a dict
     def copy_board(board):
+        return board.copy() 
+
+
+        """"
+        COULD BE ERROR 
         return{
             coord: CellState(cell.color, cell.height)
             for coord, cell in board.items()
         }
-        
+        """
     
 
     
@@ -323,6 +323,11 @@ def search(
     
 
 
+
+
+
+
+
     ### this is where the main queue logic and search logic is going ###
 
     priorityQueue = []
@@ -343,23 +348,13 @@ def search(
 
     push_state(init)
 
-    """"
-    heapq.heappush(priorityQueue, 
-        (h, 
-         0,
-         0,
-         count[0], 
-         init
-    ))
-    """
-
     
 
 
     
 
     while priorityQueue:
-        _, _, _, _, curr = heapq.heappop(priorityQueue)
+        _, _, _, _, _, curr = heapq.heappop(priorityQueue)
         if is_goal(curr.board):
 
 
@@ -367,16 +362,42 @@ def search(
             print(render_board(curr.board, ansi=True))
             return curr.seq
         
-        #exploreState(curr, priorityQueue, visited, count)
-        expand(curr)
+        curr_key = board_to_key(curr.board)
         
-
-
-
-    print(f"count = {count[0]}")
+        if curr_key not in visited or len(curr.seq) <= visited[curr_key]:
+            expand(curr)
+        
     return None
 
     
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
