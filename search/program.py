@@ -8,37 +8,9 @@ from dataclasses import dataclass
 from typing import Union
 import heapq
 import math 
-
-
-"""
-def get_canonical_key(board_dict):
     
-    #Standardizes the board to the 'lexicographically smallest' version.
-    #This is the core of your Symmetry Breaking.
-    
-    # Only collect pieces once
-    pieces = [((c.r, c.c), cell.color.name, cell.height) 
-              for c, cell in board_dict.items() if cell.color is not None]
 
-    symmetries = []
-    current_pieces = pieces
-
-    for _ in range(4): # 4 Rotations
-        # 1. Add current rotation (sorted so the order doesn't matter)
-        symmetries.append(tuple(sorted(current_pieces)))
-        
-        # 2. Add horizontal flip: (r, c) -> (r, 7 - c)
-        symmetries.append(tuple(sorted([((r, 7-c), col, h) for (r, c), col, h in current_pieces])))
-        
-        # 3. Rotate 90 deg clockwise: (r, c) -> (c, 7 - r)
-        current_pieces = [((c, 7 - r), color_name, h) for (r, c), color_name, h in current_pieces]
-
-    # Pick the 'smallest' one to be the master key
-    return min(symmetries)
-
-"""
-
-def get_canonical_key(board: dict):
+def get_canonical_key(board: dict, reds, blues):
     """
     An optimized symmetry breaker using coordinate flattening and integer mapping.
     Reduces memory overhead and speeds up A* comparison logic.
@@ -49,8 +21,8 @@ def get_canonical_key(board: dict):
     
     # 2. Flatten the board into a simple list of (pos, color_int, height)
     # pos = r * 8 + c (turns a 2D coordinate into a single number 0-63)
-    pieces = [(c.r * 8 + c.c, color_map[cl.color], cl.height) 
-              for c, cl in board.items() if cl.color]
+    pieces = [(c.r * 8 + c.c, color_map[board[c].color], board[c].height) 
+              for c in (reds | blues)]
 
     def get_symmetries(pts):
         """Generator that yields all 8 dihedral transformations of the piece list."""
@@ -67,6 +39,8 @@ def get_canonical_key(board: dict):
 
     # 3. Use a generator with min() to avoid creating a massive list in RAM
     return min(get_symmetries(pieces))
+
+
 
 def search(
     board: dict[Coord, CellState]
@@ -103,14 +77,17 @@ def search(
     #@dataclass(frozen=True)
     
     class State:
-        def __init__(self, board, seq):
+        def __init__(self, board, seq, reds, blues):
             self.board = board
             self.seq = seq
+            self.reds = reds
+            self.blues = blues 
+
             
 
     
-    def create_state(board, seq):
-        return State(board, seq)
+    def create_state(board, seq, reds, blues):
+        return State(board, seq, reds, blues)
     
     #g(n)
     def g(state):
@@ -120,19 +97,16 @@ def search(
 
     #explore a state
     def expand(state):
-        red_pieces = sorted(
-            [c for c, cell in state.board.items()
-             if cell.color == PlayerColor.RED],
-             key=lambda c: (c.r, c.c)
-        )
+        
+
 
         #CASCADE FIRST
-        for coord in red_pieces:
+        for coord in state.reds:
             for new_state in generate_cascade(state, coord):
                 push_state(new_state)
 
         #MOVE / EAT
-        for coord in red_pieces:
+        for coord in state.reds:
             for new_state in generate_moves(state, coord):
                 push_state(new_state)
 
@@ -149,7 +123,11 @@ def search(
                 target_cell = state.board.get(target)
 
 
-
+                if state.seq:
+                    last_action = state.seq[-1]
+                    if isinstance(last_action, MoveAction) and target == last_action.coord:
+                        if not target_cell:
+                            continue
 
                 #decide action
                 if target_cell and target_cell.color == PlayerColor.BLUE: 
@@ -163,8 +141,23 @@ def search(
                 
                 new_board = updateBoardMove(copy_board(state.board), coord, target)
 
+                new_reds = set(state.reds)
+                new_blues = set(state.blues)
+                
+                new_reds.remove(coord)
+                new_reds.add(target)
+
+                if target_cell and target_cell.color == PlayerColor.BLUE:
+                    new_blues.remove(target)
+                elif target_cell and target_cell.color == PlayerColor.RED:
+                    new_reds.remove(target)
+
+
+
+
+
                 new_seq = state.seq + [action]
-                results.append(create_state(new_board, new_seq))
+                results.append(create_state(new_board, new_seq, frozenset(new_reds), frozenset(new_blues)))
 
             except ValueError:
                 continue
@@ -196,10 +189,17 @@ def search(
                 
                 except ValueError:
                     break
+
+            new_reds = frozenset()
+
             action = CascadeAction(coord, direction)
             new_seq = state.seq + [action]
+            
+            new_reds = frozenset([r for r, cell in new_board.items() if cell.color == PlayerColor.RED])
+            new_blues = frozenset([b for b, cell in new_board.items() if cell.color == PlayerColor.BLUE])
 
-            results.append(create_state(new_board, new_seq))
+            results.append(create_state(new_board, new_seq, new_reds, new_blues))
+            
         
         return results
 
@@ -207,21 +207,20 @@ def search(
         
                 
     # the goal is having no blue pieces left
-    def is_goal(board):
-        for cell in board.values():
-            if cell.color == PlayerColor.BLUE:
+    def is_goal(state):
+        if state.blues: 
                 return False
         return True
     
     #pushing state to priority queue
     def push_state(state):
-        nonlocal visited, priorityQueue
+        nonlocal visited, priorityQueue     
 
-        key = get_canonical_key(state.board)
+        key = get_canonical_key(state.board, state.reds, state.blues)
         cost = g(state)
 
         if key not in visited or cost < visited[key]:
-            heuristic_val = heuristic(state.board)
+            heuristic_val = heuristic(state.board, state.reds, state.blues)
             visited[key] = cost
             count[0] += 1
 
@@ -255,26 +254,21 @@ def search(
 
 
 
-    def heuristic(board):
-        redCoords = []
-        blueCoords = []
-
-        for coord, cell in board.items():
-            if cell.color == PlayerColor.RED:
-                redCoords.append((coord, cell.height))
-            if cell.color == PlayerColor.BLUE:
-                blueCoords.append((coord, cell.height))
+    def heuristic(board, reds, blues):
+        red_data = [(r, board[r].height) for r in reds]
+        blue_data = [(b, board[b].height) for b in blues]
+                 
         
         #if there are no blue pieces remaining -> that's our goal
-        if not blueCoords:
+        if not blues:
             return 0
         
-        if not redCoords:
+        if not reds:
             return 9999
   
 
-        H_max_red = max(h for _, h in redCoords)
-        H_min_blue = max(h for _, h in blueCoords)
+        H_max_red = max(h for _, h in red_data)
+        H_min_blue = max(h for _, h in blue_data)
 
 
         #Merge penalty
@@ -282,8 +276,8 @@ def search(
         
         #calulating unique rows and columns as a red piece could only knock out blue pieces in a single row or column in the best case, 
         #it is admissible to add a single action for each unique column OR row, using max. 
-        u_r = len({coord.r for coord, CellState in blueCoords})
-        u_c = len({coord.c for coord, CellState in blueCoords})
+        u_r = len({coord.r for coord, _ in blue_data})
+        u_c = len({coord.c for coord, _ in blue_data})
 
         unique_penalty = max(0, max(u_r,u_c) - 1)     
 
@@ -291,10 +285,10 @@ def search(
         
 
         
-        for b_coord, _ in blueCoords:
+        for b_coord, _ in blue_data:
                 best_reach_for_this_blue = min(
                     max(1,manDistance(b_coord, r_coord) - r_h + 1)
-                    for r_coord, r_h in redCoords)
+                    for r_coord, r_h in red_data)
 
                 if best_reach_for_this_blue > max_bottleneck:
                     max_bottleneck = best_reach_for_this_blue
@@ -391,9 +385,11 @@ def search(
     ### this is where the main queue logic and search logic is going ###
 
 
-
+    red_init = frozenset([r for r, cell in board.items() if cell.color == PlayerColor.RED])
+    blue_init = frozenset([b for b, cell in board.items() if cell.color == PlayerColor.BLUE])
+    
     #init = createInitialState(board)
-    init = create_state(board, [])
+    init = create_state(board, [], red_init, blue_init)
 
     #start_key = get_canonical_key(init.board)
     #visited = {start_key: 0}
@@ -413,7 +409,7 @@ def search(
 
     while priorityQueue:
         _, _, _, _, curr = heapq.heappop(priorityQueue)
-        if is_goal(curr.board):
+        if is_goal(curr):
 
 
             print(f"Visited states: {len(visited)}")
