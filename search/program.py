@@ -10,9 +10,71 @@ import heapq
 import math 
 
 
+"""
+def get_canonical_key(board_dict):
+    
+    #Standardizes the board to the 'lexicographically smallest' version.
+    #This is the core of your Symmetry Breaking.
+    
+    # Only collect pieces once
+    pieces = [((c.r, c.c), cell.color.name, cell.height) 
+              for c, cell in board_dict.items() if cell.color is not None]
+
+    symmetries = []
+    current_pieces = pieces
+
+    for _ in range(4): # 4 Rotations
+        # 1. Add current rotation (sorted so the order doesn't matter)
+        symmetries.append(tuple(sorted(current_pieces)))
+        
+        # 2. Add horizontal flip: (r, c) -> (r, 7 - c)
+        symmetries.append(tuple(sorted([((r, 7-c), col, h) for (r, c), col, h in current_pieces])))
+        
+        # 3. Rotate 90 deg clockwise: (r, c) -> (c, 7 - r)
+        current_pieces = [((c, 7 - r), color_name, h) for (r, c), color_name, h in current_pieces]
+
+    # Pick the 'smallest' one to be the master key
+    return min(symmetries)
+
+"""
+
+def get_canonical_key(board: dict):
+    """
+    An optimized symmetry breaker using coordinate flattening and integer mapping.
+    Reduces memory overhead and speeds up A* comparison logic.
+    """
+    # 1. Map colors to integers (much faster than string comparison)
+    # RED = 0, BLUE = 1
+    color_map = {PlayerColor.RED: 0, PlayerColor.BLUE: 1}
+    
+    # 2. Flatten the board into a simple list of (pos, color_int, height)
+    # pos = r * 8 + c (turns a 2D coordinate into a single number 0-63)
+    pieces = [(c.r * 8 + c.c, color_map[cl.color], cl.height) 
+              for c, cl in board.items() if cl.color]
+
+    def get_symmetries(pts):
+        """Generator that yields all 8 dihedral transformations of the piece list."""
+        curr = pts
+        for _ in range(4):
+            # Sort is required so the tuple comparison is 'stable'
+            yield tuple(sorted(curr))
+            # Horizontal Flip: (r, c) -> (r, 7-c) 
+            # In flattened terms: (pos // 8) * 8 + (7 - (pos % 8))
+            yield tuple(sorted([((p // 8) * 8 + (7 - (p % 8)), col, h) for p, col, h in curr]))
+            # Rotate 90 CW: (r, c) -> (c, 7-r)
+            # In flattened terms: (pos % 8) * 8 + (7 - (pos // 8))
+            curr = [((p % 8) * 8 + (7 - (p // 8)), col, h) for p, col, h in curr]
+
+    # 3. Use a generator with min() to avoid creating a massive list in RAM
+    return min(get_symmetries(pieces))
+
 def search(
     board: dict[Coord, CellState]
 ) -> list[Action] | None:
+    
+    priorityQueue = []
+    visited = {}
+    count = [0]
     """
     This is the entry point for your submission. You should modify this
     function to solve the search problem discussed in the Part A specification.
@@ -39,10 +101,12 @@ def search(
     # ...
 
     #@dataclass(frozen=True)
+    
     class State:
         def __init__(self, board, seq):
             self.board = board
             self.seq = seq
+            
 
     
     def create_state(board, seq):
@@ -146,7 +210,9 @@ def search(
     
     #pushing state to priority queue
     def push_state(state):
-        key = board_to_key(state.board)
+        nonlocal visited, priorityQueue
+
+        key = get_canonical_key(state.board)
         cost = g(state)
 
         if key not in visited or cost < visited[key]:
@@ -237,7 +303,7 @@ def search(
 
     
 
-    
+
     
 
 
@@ -324,15 +390,13 @@ def search(
 
     ### this is where the main queue logic and search logic is going ###
 
-    priorityQueue = []
-    visited = {}
-    count = [0] 
 
 
     #init = createInitialState(board)
     init = create_state(board, [])
 
-
+    #start_key = get_canonical_key(init.board)
+    #visited = {start_key: 0}
 
 
     #h = count_blue_clusters(board)
@@ -356,68 +420,10 @@ def search(
             print(render_board(curr.board, ansi=True))
             return curr.seq
         
-        curr_key = board_to_key(curr.board)
+        #curr_key = board_to_key(curr.board)
+        #canonical_key = get_canonical_key(curr.board)
         
-        if curr_key not in visited or len(curr.seq) <= visited[curr_key]:
-            expand(curr)
+        #if len(curr.seq) <= visited.get(canonical_key, float('inf')):
+        expand(curr)
         
     return None
-
-    
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
