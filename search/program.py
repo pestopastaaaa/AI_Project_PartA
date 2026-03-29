@@ -199,18 +199,25 @@ def search(
         
         if not redCoords:
             return 9999
-        
-        max_min_dist = float('inf')
-        redHeightMinDist = 1
+  
 
         H_max_red = max(h for _, h in redCoords)
         H_min_blue = max(h for _, h in blueCoords)
 
+
         #Merge penalty
         h_merge = 1 if H_max_red < H_min_blue else 0
+        
+        #calulating unique rows and columns as a red piece could only knock out blue pieces in a single row or column in the best case, 
+        #it is admissible to add a single action for each unique column OR row, using max. 
+        u_r = len({coord.r for coord, CellState in blueCoords})
+        u_c = len({coord.c for coord, CellState in blueCoords})
+
+        unique_penalty = max(0, max(u_r,u_c) - 1)     
 
         max_bottleneck = 0
         
+
         
         for b_coord, _ in blueCoords:
                 best_reach_for_this_blue = min(
@@ -220,7 +227,7 @@ def search(
                 if best_reach_for_this_blue > max_bottleneck:
                     max_bottleneck = best_reach_for_this_blue
         
-        return h_merge + int(max_bottleneck)
+        return h_merge + int(max_bottleneck) + unique_penalty
             
 
         
