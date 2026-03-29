@@ -12,27 +12,37 @@ import math
 
 def get_canonical_key(board: dict, reds, blues):
     """
-    Hardcoded symmetry flattening. 
-    Lightning fast because it avoids generator overhead and nested loops.
+    Ultra-fast loop unrolled symmetry generation.
     """
-    pieces = []
+    s1, s2, s3, s4, s5, s6, s7, s8 = [], [], [], [], [], [], [], []
+    
+    # Process Reds (color = 0)
     for c in reds:
-        pieces.append((c.r, c.c, 0, board[c].height))
-    for c in blues:
-        pieces.append((c.r, c.c, 1, board[c].height))
+        r, c_c, h = c.r, c.c, board[c].height
+        s1.append((r, c_c, 0, h))
+        s2.append((r, 7-c_c, 0, h))
+        s3.append((c_c, 7-r, 0, h))
+        s4.append((c_c, r, 0, h))
+        s5.append((7-r, 7-c_c, 0, h))
+        s6.append((7-r, c_c, 0, h))
+        s7.append((7-c_c, r, 0, h))
+        s8.append((7-c_c, 7-r, 0, h))
         
-    # Generate the 8 dihedral symmetries instantly
-    symmetries = [
-        tuple(sorted((r, c, col, h) for r, c, col, h in pieces)),          # Original
-        tuple(sorted((r, 7-c, col, h) for r, c, col, h in pieces)),        # Flip Horizontal
-        tuple(sorted((c, 7-r, col, h) for r, c, col, h in pieces)),        # Rotate 90
-        tuple(sorted((c, r, col, h) for r, c, col, h in pieces)),          # Flip Main Diagonal
-        tuple(sorted((7-r, 7-c, col, h) for r, c, col, h in pieces)),      # Rotate 180
-        tuple(sorted((7-r, c, col, h) for r, c, col, h in pieces)),        # Flip Vertical
-        tuple(sorted((7-c, r, col, h) for r, c, col, h in pieces)),        # Rotate 270
-        tuple(sorted((7-c, 7-r, col, h) for r, c, col, h in pieces))       # Flip Anti-Diagonal
-    ]
-    return min(symmetries)
+    # Process Blues (color = 1)
+    for c in blues:
+        r, c_c, h = c.r, c.c, board[c].height
+        s1.append((r, c_c, 1, h))
+        s2.append((r, 7-c_c, 1, h))
+        s3.append((c_c, 7-r, 1, h))
+        s4.append((c_c, r, 1, h))
+        s5.append((7-r, 7-c_c, 1, h))
+        s6.append((7-r, c_c, 1, h))
+        s7.append((7-c_c, r, 1, h))
+        s8.append((7-c_c, 7-r, 1, h))
+
+    # Return the smallest tuple instantly
+    return min(tuple(sorted(s1)), tuple(sorted(s2)), tuple(sorted(s3)), tuple(sorted(s4)),
+               tuple(sorted(s5)), tuple(sorted(s6)), tuple(sorted(s7)), tuple(sorted(s8)))
 
 
 
@@ -213,6 +223,12 @@ def search(
     def push_state(state):
         nonlocal visited, priorityQueue     
 
+        heuristic_val = heuristic(state.board, state.reds, state.blues)
+
+        # ADD THIS: DEAD END PRUNING
+        if heuristic_val >= 9999:
+            return # Throw it in the trash, don't put it in the queue!
+
         key = get_canonical_key(state.board, state.reds, state.blues)
         cost = g(state)
 
@@ -225,7 +241,6 @@ def search(
 
             heapq.heappush(priorityQueue, (
                            f, 
-                           heuristic_val,
                            len(state.blues),
                            -cost,
                            count[0],
@@ -411,7 +426,7 @@ def search(
     
 
     while priorityQueue:
-        _, _, _, _, _,curr = heapq.heappop(priorityQueue)
+        _, _, _, _,curr = heapq.heappop(priorityQueue)
         if is_goal(curr):
 
 
