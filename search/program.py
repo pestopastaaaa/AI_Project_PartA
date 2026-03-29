@@ -135,6 +135,8 @@ def search(
         for coord in red_pieces:
             for new_state in generate_moves(state, coord):
                 push_state(new_state)
+
+
     
     #GENERATES MOVES
     def generate_moves(state, coord):
@@ -145,6 +147,9 @@ def search(
             try:
                 target = coord + direction
                 target_cell = state.board.get(target)
+
+
+
 
                 #decide action
                 if target_cell and target_cell.color == PlayerColor.BLUE: 
@@ -381,11 +386,6 @@ def search(
             except ValueError:
                 continue
     
-
-
-
-
-
 
 
     ### this is where the main queue logic and search logic is going ###
