@@ -145,12 +145,15 @@ def search(
                 new_blues = set(state.blues)
                 
                 new_reds.remove(coord)
-                new_reds.add(target)
+                #new_reds.add(target)
 
                 if target_cell and target_cell.color == PlayerColor.BLUE:
                     new_blues.remove(target)
+                    new_reds.add(target)
                 elif target_cell and target_cell.color == PlayerColor.RED:
-                    new_reds.remove(target)
+                    pass
+                else:
+                    new_reds.add(target)
 
 
 
@@ -228,6 +231,7 @@ def search(
 
             heapq.heappush(priorityQueue, (
                            f, 
+                           len(state.blues),
                            heuristic_val,
                            -cost,
                            count[0],
@@ -408,7 +412,7 @@ def search(
     
 
     while priorityQueue:
-        _, _, _, _, curr = heapq.heappop(priorityQueue)
+        _, _, _, _, _,curr = heapq.heappop(priorityQueue)
         if is_goal(curr):
 
 
