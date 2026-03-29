@@ -12,33 +12,27 @@ import math
 
 def get_canonical_key(board: dict, reds, blues):
     """
-    An optimized symmetry breaker using coordinate flattening and integer mapping.
-    Reduces memory overhead and speeds up A* comparison logic.
+    Hardcoded symmetry flattening. 
+    Lightning fast because it avoids generator overhead and nested loops.
     """
-    # 1. Map colors to integers (much faster than string comparison)
-    # RED = 0, BLUE = 1
-    color_map = {PlayerColor.RED: 0, PlayerColor.BLUE: 1}
-    
-    # 2. Flatten the board into a simple list of (pos, color_int, height)
-    # pos = r * 8 + c (turns a 2D coordinate into a single number 0-63)
-    pieces = [(c.r * 8 + c.c, color_map[board[c].color], board[c].height) 
-              for c in (reds | blues)]
-
-    def get_symmetries(pts):
-        """Generator that yields all 8 dihedral transformations of the piece list."""
-        curr = pts
-        for _ in range(4):
-            # Sort is required so the tuple comparison is 'stable'
-            yield tuple(sorted(curr))
-            # Horizontal Flip: (r, c) -> (r, 7-c) 
-            # In flattened terms: (pos // 8) * 8 + (7 - (pos % 8))
-            yield tuple(sorted([((p // 8) * 8 + (7 - (p % 8)), col, h) for p, col, h in curr]))
-            # Rotate 90 CW: (r, c) -> (c, 7-r)
-            # In flattened terms: (pos % 8) * 8 + (7 - (pos // 8))
-            curr = [((p % 8) * 8 + (7 - (p // 8)), col, h) for p, col, h in curr]
-
-    # 3. Use a generator with min() to avoid creating a massive list in RAM
-    return min(get_symmetries(pieces))
+    pieces = []
+    for c in reds:
+        pieces.append((c.r, c.c, 0, board[c].height))
+    for c in blues:
+        pieces.append((c.r, c.c, 1, board[c].height))
+        
+    # Generate the 8 dihedral symmetries instantly
+    symmetries = [
+        tuple(sorted((r, c, col, h) for r, c, col, h in pieces)),          # Original
+        tuple(sorted((r, 7-c, col, h) for r, c, col, h in pieces)),        # Flip Horizontal
+        tuple(sorted((c, 7-r, col, h) for r, c, col, h in pieces)),        # Rotate 90
+        tuple(sorted((c, r, col, h) for r, c, col, h in pieces)),          # Flip Main Diagonal
+        tuple(sorted((7-r, 7-c, col, h) for r, c, col, h in pieces)),      # Rotate 180
+        tuple(sorted((7-r, c, col, h) for r, c, col, h in pieces)),        # Flip Vertical
+        tuple(sorted((7-c, r, col, h) for r, c, col, h in pieces)),        # Rotate 270
+        tuple(sorted((7-c, 7-r, col, h) for r, c, col, h in pieces))       # Flip Anti-Diagonal
+    ]
+    return min(symmetries)
 
 
 
@@ -231,8 +225,8 @@ def search(
 
             heapq.heappush(priorityQueue, (
                            f, 
-                           len(state.blues),
                            heuristic_val,
+                           len(state.blues),
                            -cost,
                            count[0],
                            state))
@@ -272,45 +266,58 @@ def search(
   
 
         H_max_red = max(h for _, h in red_data)
-        H_min_blue = max(h for _, h in blue_data)
+        H_max_blue = max(h for _, h in blue_data)
 
+        # 2. THE CASCADE REVELATION
+        # We only MUST merge if we can't eat AND we can't cascade.
+        must_merge = (H_max_red == 1 and H_max_blue >= 2)
 
-        #Merge penalty
-        h_merge = 1 if H_max_red < H_min_blue else 0
-        
-        #calulating unique rows and columns as a red piece could only knock out blue pieces in a single row or column in the best case, 
-        #it is admissible to add a single action for each unique column OR row, using max. 
-        #u_r = len({coord.r for coord, _ in blue_data})
-        #u_c = len({coord.c for coord, _ in blue_data})
+        # Superpower 1: Dead-End Pruning
+        if must_merge and len(reds) < 2:
+            # If we must merge, but there's only 1 red piece left on the board... we lost.
+            return 9999
 
-        #unique_penalty = max(0, max(u_r,u_c) - 1)     
+        # Superpower 2: The Merge Bound
+        merge_bound = 0
+        if must_merge:
+            red_list = list(reds)
+            # The absolute minimum moves just to touch each other and become height 2
+            merge_bound = min(manDistance(red_list[i], red_list[j]) 
+                              for i in range(len(red_list)) 
+                              for j in range(i+1, len(red_list)))
+
+    
 
         max_bottleneck = 0
         
 
         
         for b_coord, _ in blue_data:
+                best_reach_for_this_blue = 9999
                 best_reach_for_this_blue = min(
                     max(1,manDistance(b_coord, r_coord) - r_h + 1)
                     for r_coord, r_h in red_data)
 
                 if best_reach_for_this_blue > max_bottleneck:
                     max_bottleneck = best_reach_for_this_blue
+
+
+        # 3. The SAFE Unique Penalty (Using min instead of max)
+        u_r = len({b.r for b in blues})
+        u_c = len({b.c for b in blues})
+        unique_penalty = max(0, min(u_r, u_c) - 1)
         
-        return h_merge + int(max_bottleneck)  #unique_penalty
+        # We add 1 to the bottleneck ONLY if we are forced to merge to unlock our abilities
+        h_merge_penalty = 1 if must_merge else 0
+
+        base_h = int(max_bottleneck) + h_merge_penalty + unique_penalty
+
+        
+        return max(merge_bound, base_h, len(blues))  #unique_penalty
             
 
         
-    
 
-
-    
-
-
-    
-
-
-    #sorry i did write this :(, it's curly brackets cus smth abt a dict
     def copy_board(board):
         return board.copy() 
 
@@ -395,14 +402,6 @@ def search(
     #init = createInitialState(board)
     init = create_state(board, [], red_init, blue_init)
 
-    #start_key = get_canonical_key(init.board)
-    #visited = {start_key: 0}
-
-
-    #h = count_blue_clusters(board)
-
-    #what would the action priority even be for an initial state? 
-    #would it be 3, because that's what it returns if not eat, move or cascade 
 
     push_state(init)
 
@@ -423,7 +422,7 @@ def search(
         #curr_key = board_to_key(curr.board)
         canonical_key = get_canonical_key(curr.board, curr.reds, curr.blues)
         
-        if len(curr.seq) > visited.get(canonical_key, -1):
+        if len(curr.seq) > visited.get(canonical_key, float('inf')):
             continue
         
         expand(curr)
