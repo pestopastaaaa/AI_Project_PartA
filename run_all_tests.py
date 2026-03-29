@@ -13,6 +13,7 @@ import argparse
 import subprocess
 import sys
 from pathlib import Path
+import time
 
 
 def find_project_root(script_dir: Path) -> Path:
@@ -82,6 +83,9 @@ def run_one(
     expected_map: dict[str, list[str]],
     show_output: bool,
 ) -> tuple[bool, str]:
+    
+    start = time.perf_counter()
+
     with test_path.open("rb") as f:
         proc = subprocess.run(
             [sys.executable, "-m", "search"],
@@ -90,6 +94,9 @@ def run_one(
             capture_output=True,
             text=True,
         )
+
+    end = time.perf_counter()
+    elapsed = end - start
 
     rel_name = str(test_path.relative_to(root))
     test_key = test_path.stem
@@ -104,11 +111,13 @@ def run_one(
         mismatch_reason = f"No expected entry found in solution.txt for '{test_key}'"
     elif actual != expected:
         ok = False
-        mismatch_reason = "Output does not match expected solution sequence"
+        mismatch_reason = (
+            f"Output does not match expected solution sequence "
+            f"(expected {len(expected)} lines, got {len(actual)} lines)")
 
     status = "PASS" if ok else "FAIL"
 
-    lines = [f"[{status}] {rel_name}"]
+    lines = [f"[{status}] {rel_name} ({elapsed: 4f}s)"]
 
     if mismatch_reason:
         lines.append(f"Reason: {mismatch_reason}")
@@ -198,3 +207,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
