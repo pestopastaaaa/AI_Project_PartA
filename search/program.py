@@ -291,11 +291,8 @@ def search(
         
         for b_coord, _ in blue_data:
                 best_reach_for_this_blue = min(
-                    max(1,manDistance(b_coord, r_coord) - r_h)
+                    max(1,manDistance(b_coord, r_coord) - r_h + 1)
                     for r_coord, r_h in red_data)
-                #best_reach_for_this_blue = min(
-                    #max(1,manDistance(b_coord, r_coord) - r_h + 1)
-                    #for r_coord, r_h in red_data)
 
                 if best_reach_for_this_blue > max_bottleneck:
                     max_bottleneck = best_reach_for_this_blue
