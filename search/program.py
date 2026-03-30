@@ -245,11 +245,13 @@ def search(
     def push_state(state):
         nonlocal visited, priorityQueue   
         cost = len(state.seq)
+        key = get_canonical_key(state.board, state.reds, state.blues)
+        
+        if visited.get(key, 9999) <= cost:
+            return
         
         #key = board_to_key(state.reds, state.blues, state.board)
-        key = get_canonical_key(state.board, state.reds, state.blues)
-        if key in visited and visited[key] <= cost:
-            return
+        
         
         heuristic_val = heuristic(state.board, state.reds, state.blues)
 
@@ -288,97 +290,179 @@ def search(
     def manDistance(a,b):
         return abs(a.r - b.r) + abs(a.c - b.c)
     
-    
-    #
-
-    #goes through the board and finds axial distance between red and blue coords
-    #returns the smallest axial distance on the board bw red and blue piece
-
-
-
 
     def heuristic(board, reds, blues):
+        if not blues: return 0
+        if not reds: return 9999
+
+        # 1. Gathering stats
+        h_max_r = 0
+        for r in reds:
+            if board[r].height > h_max_r: h_max_r = board[r].height
+        total_blue_height = sum(board[b].height for b in blues)
+
+        #h_volume = (len(blues) + h_max_r - 1) // h_max_r
+    
+        # 2. WORKLOAD BOUND (Your h2)
+        # Admissible: Even if we teleport, we need actions to clear the mass.
+        h_workload = (total_blue_height + h_max_r - 1) // h_max_r
+
+        # 3. BOTTLENECK BOUND (Fixing your 'best' logic)
+        # Admissible: We must reach the furthest blue piece.
+        # For every blue, find the red piece that can reach it fastest.
+        max_bottleneck = 0
+        for b in blues:
+            best_reach_for_this_blue = 9999
+            for r in reds:
+                # Fast inline Manhattan distance
+                dist = abs(b.r - r.r) + abs(b.c - r.c)
+                
+                # ADMISSIBLE MATH: Moves to get in range + 1 action to kill
+                reach = max(1, dist - board[r].height + 1)
+                
+                if reach < best_reach_for_this_blue:
+                    best_reach_for_this_blue = reach
+
+        # We want the MAX of the minimums (The bottleneck piece)
+            if best_reach_for_this_blue > max_bottleneck:
+                max_bottleneck = best_reach_for_this_blue
+
+        # 4. SPATIAL BOUND (The secret for Test 19)
+        # Admissible: If blues are in 5 different rows, you need AT LEAST 5 actions 
+        # to interact with them, because one Move/Eat/Cascade only affects one axis.
+        u_rows = len({b.r for b in blues})
+        u_cols = len({b.c for b in blues})
+        h_grid = min(u_rows, u_cols)
+
+        # Return the MAX of all three. Since each is a lower bound, 
+        # the max is also a lower bound but much tighter!
+        return max(h_workload, h_grid, max_bottleneck)
+
+    """
+    
+    def heuristic(board, reds, blues):
+        if not blues: return 0
+        if not reds: return 9999
+
+        h_max_r = max(board[r].height for r in reds)
+
+
+        blue_coords = {coord: cell for coord, cell in board.items()
+                       if cell.color == PlayerColor.BLUE}
+        red_coords = {coord: cell for coord, cell in board.items()
+                      if cell.color == PlayerColor.RED}
         
-                 
+        total_blues = sum(board[b].height for b in blues)
+        h2 = (total_blues + h_max_r - 1) // h_max_r
+
+        total = 0
+
+        for b_coord, b_cell in blue_coords.items():
+            best = float('inf')
+            for r_coord, r_cell in red_coords.items():
+                if h_max_r < 2:
+                    min_dist = manDistance(b_coord, r_coord)
+                    if min_dist < best:
+                        best = min_dist
+                elif h_max_r >= 2:
+                    min_dist = manDistance(b_coord, r_coord) - h_max_r
+                    if min_dist < best:
+                        best = min_dist
+
+        return max(1, best, h2)
+
+
+
+
+
+    
+    
+    def heuristic(board, reds, blues):
+        if not blues: return 0
+        if not reds: return 9999
+
+        # 1. Physical Action Bound (The "Workload" limit)
+        # Even a giant stack can only clear 'height' pieces in 1 move.
+        h_max_r = max(board[r].height for r in reds)
+        action_bound = (len(blues) + h_max_r - 1) // h_max_r
+
+        # 2. Admissible Bottleneck (The "Distance" limit)
+        max_bottleneck = 0
+        for b_coord in blues:
+            b_height = board[b_coord].height
+            min_reach_for_this_blue = 9999
+            
+            for r_coord in reds:
+                r_height = board[r_coord].height
+                dist = abs(b_coord.r - r_coord.r) + abs(b_coord.c - r_coord.c)
+                
+                # ADMISSIBLE REACH: 
+                # Actions to get in range + 1 action to Eat/Cascade
+                reach = max(1, dist - r_height + 1)
+                
+                if reach < min_reach_for_this_blue:
+                    min_reach_for_this_blue = reach
+            
+            # We take the MAX of the minimum reaches.
+            if min_reach_for_this_blue > max_bottleneck:
+                max_bottleneck = min_reach_for_this_blue
+
+        # Return the larger of the two limits.
+        return max(action_bound, max_bottleneck)
+    
+
+    
+    def heuristic(board, reds, blues):
+        if not blues: return 0
+        if not reds: return 9999
+
         
-        #if there are no blue pieces remaining -> that's our goal
-        if not blues:
-            return 0
-        
-        if not reds:
-            return 9999
-        
+
         red_data = [(r, board[r].height) for r in reds]
         blue_data = [(b, board[b].height) for b in blues]
 
-        H_max_red = max(h for _, h in red_data)
-        H_max_blue = max(h for _, h in blue_data)
+        blue_coords = {coord: cell for coord, cell in board.items()
+                       if cell.color == PlayerColor.BLUE}
+        red_coords = {coord: cell for coord, cell in board.items()
+                      if cell.color == PlayerColor.RED}
+
+        total = 0
+
+        for b_coord, b_cell in blue_coords.items():
+            best = float('inf')
+            for r_coord, r_cell in red_coords.items():
+                dist = manDistance(b_coord, r_coord)
+
+                #can eat
+                if dist == 1 and r_cell.height >= b_cell.height:
+                    best = 0
+                    break
+
+                #can cascade immediatly
+                same_row = r_coord.r == b_coord.r
+                same_col = r_coord.c == b_coord.c
+                if (same_row or same_col) and r_cell.height >= dist:
+                    best = min(best, 0)
+                    continue
+
+                #moves needed to reach attack range
+                moves_to_reach = math.ceil(dist / r_cell.height)
+                best = min(best, moves_to_reach)
+
+            total += best + 1
+
+        return total
+        """
+                    
 
 
 
-        # 2. THE CASCADE REVELATION
-        # We only MUST merge if we can't eat AND we can't cascade.
-        must_merge = (H_max_red == 1 and H_max_blue >= 2)
-
-        # Superpower 1: Dead-End Pruning
-        if must_merge and len(reds) < 2:
-            # If we must merge, but there's only 1 red piece left on the board... we lost.
-            return 9999
-
-        # Superpower 2: The Merge Bound
-        merge_bound = 0
-        if must_merge:
-            red_list = list(reds)
-            min_dist = min(
-                manDistance(red_list[i], red_list[j])
-                for i in range(len(red_list))
-                for j in range(i + 1, len(red_list))
-            )
-            # need at least 1 step to actually merge
-            merge_bound = max(1, min_dist)
-
-        reaches = []
-
-        
-        
-        max_bottleneck = 0
-
-
-        for b_coord, b_height in blue_data:
-            best = min(
-                max(1, manDistance(b_coord, r_coord) - r_h + 1)
-                for r_coord, r_h in red_data
-            )
-            reaches.append(best)
-
-        # Hardest blues first
-        reaches.sort(reverse=True)
-
-        # Only top-k matter (k = max red height)
-        k = H_max_red
-        multi_bottleneck = math.ceil(sum(reaches[:k]) / k)
-
-        # --- ACTION BOUND ---
-        action_bound = math.ceil(len(blues) / H_max_red)
-
-        # --- FINAL ---
-        return max(merge_bound, multi_bottleneck, action_bound)
-            
+    
+    
 
         
-
     def copy_board(board):
         return board.copy() 
-
-
-        """"
-        COULD BE ERROR 
-        return{
-            coord: CellState(cell.color, cell.height)
-            for coord, cell in board.items()
-        }
-        """
-    
 
     
     #Updates the board depending on the move
