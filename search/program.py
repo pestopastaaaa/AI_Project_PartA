@@ -9,11 +9,31 @@ from typing import Union
 import heapq
 import math 
     
+def get_canonical_key(board_dict, reds, blues):
+    """Loop-unrolled symmetry generator. Blisteringly fast."""
+    # Create one stable list of pieces
+    p = []
+    for c in reds: p.append((c.r, c.c, 0, board_dict[c].height))
+    for c in blues: p.append((c.r, c.c, 1, board_dict[c].height))
+    
+    # Generate 8 symmetries and return the min tuple
+    # This collapses the search space by 8x for Test 19 and 37
+    return min(
+        tuple(sorted((r, c, cl, h) for r, c, cl, h in p)),
+        tuple(sorted((r, 7-c, cl, h) for r, c, cl, h in p)),
+        tuple(sorted((c, 7-r, cl, h) for r, c, cl, h in p)),
+        tuple(sorted((c, r, cl, h) for r, c, cl, h in p)),
+        tuple(sorted((7-r, 7-c, cl, h) for r, c, cl, h in p)),
+        tuple(sorted((7-r, c, cl, h) for r, c, cl, h in p)),
+        tuple(sorted((7-c, r, cl, h) for r, c, cl, h in p)),
+        tuple(sorted((7-c, 7-r, cl, h) for r, c, cl, h in p))
+    )
 
+"""
 def get_canonical_key(board: dict, reds, blues):
-    """
-    Ultra-fast loop unrolled symmetry generation.
-    """
+    
+    #Ultra-fast loop unrolled symmetry generation.
+    
     s1, s2, s3, s4, s5, s6, s7, s8 = [], [], [], [], [], [], [], []
     
     # Process Reds (color = 0)
@@ -43,7 +63,7 @@ def get_canonical_key(board: dict, reds, blues):
     # Return the smallest tuple instantly
     return min(tuple(sorted(s1)), tuple(sorted(s2)), tuple(sorted(s3)), tuple(sorted(s4)),
                tuple(sorted(s5)), tuple(sorted(s6)), tuple(sorted(s7)), tuple(sorted(s8)))
-
+"""
 
 
 def search(
@@ -97,6 +117,8 @@ def search(
     def g(state):
         return len(state.seq)
     
+
+    
    
 
     #explore a state
@@ -126,7 +148,7 @@ def search(
                 target = coord + direction
                 target_cell = state.board.get(target)
 
-
+                # inverse action pruning 
                 if state.seq:
                     last_action = state.seq[-1]
                     if isinstance(last_action, MoveAction) and target == last_action.coord:
@@ -138,7 +160,6 @@ def search(
                     if start_cell.height < target_cell.height:
                         continue
                     action = EatAction(coord, direction)
-                  
                 else:
                     action = MoveAction(coord, direction)
                 
@@ -189,7 +210,7 @@ def search(
                 try:
                     path = path + direction
 
-                    if path in new_board and new_board[path].is_stack:
+                    if path in new_board:
                         pushStacks(new_board, path, direction)
 
                     new_board[path] = CellState(PlayerColor.RED, 1)
@@ -221,26 +242,36 @@ def search(
     
     #pushing state to priority queue
     def push_state(state):
-        nonlocal visited, priorityQueue     
-
+        nonlocal visited, priorityQueue   
+        cost = len(state.seq)
+        #key = board_to_key(state.reds, state.blues, state.board)
+        key = get_canonical_key(state.board, state.reds, state.blues)
+        if key in visited and visited[key] <= cost:
+            return
+        
         heuristic_val = heuristic(state.board, state.reds, state.blues)
 
         # ADD THIS: DEAD END PRUNING
         if heuristic_val >= 9999:
             return # Throw it in the trash, don't put it in the queue!
 
-        key = get_canonical_key(state.board, state.reds, state.blues)
-        cost = g(state)
+        
+        
 
+        """
         if key not in visited or cost < visited[key]:
             heuristic_val = heuristic(state.board, state.reds, state.blues)
             visited[key] = cost
             count[0] += 1
 
             f = cost + heuristic_val
+            """
+        
+        visited[key] = cost
+        count[0] +=1
 
-            heapq.heappush(priorityQueue, (
-                           f, 
+        heapq.heappush(priorityQueue, (
+                           cost + heuristic_val, 
                            len(state.blues),
                            -cost,
                            count[0],
@@ -255,9 +286,6 @@ def search(
     def manDistance(a,b):
         return abs(a.r - b.r) + abs(a.c - b.c)
     
-    #calculate a pieces minimum distance from edge of board
-    def dist_to_edge(a):
-        return min(a.r, 7 - a.r, a.c, 7 - a.c)
     
     #
 
@@ -268,8 +296,7 @@ def search(
 
 
     def heuristic(board, reds, blues):
-        red_data = [(r, board[r].height) for r in reds]
-        blue_data = [(b, board[b].height) for b in blues]
+        
                  
         
         #if there are no blue pieces remaining -> that's our goal
@@ -278,7 +305,9 @@ def search(
         
         if not reds:
             return 9999
-  
+        
+        red_data = [(r, board[r].height) for r in reds]
+        blue_data = [(b, board[b].height) for b in blues]
 
         H_max_red = max(h for _, h in red_data)
         H_max_blue = max(h for _, h in blue_data)
@@ -303,10 +332,11 @@ def search(
 
     
 
-        max_bottleneck = 0
-        
 
         
+        max_bottleneck = 0
+
+
         for b_coord, _ in blue_data:
                 best_reach_for_this_blue = 9999
                 best_reach_for_this_blue = min(
@@ -317,18 +347,42 @@ def search(
                     max_bottleneck = best_reach_for_this_blue
 
 
+
+
+
+
+
+
+        """"
+        for b_coord, _ in blue_data:
+                best_reach_for_this_blue = 9999
+                best_reach_for_this_blue = min(
+                    max(1,manDistance(b_coord, r_coord) - r_h + 1)
+                    for r_coord, r_h in red_data)
+
+                if best_reach_for_this_blue > max_bottleneck:
+                    max_bottleneck = best_reach_for_this_blue
+                    """
+
+
         # 3. The SAFE Unique Penalty (Using min instead of max)
-        u_r = len({b.r for b in blues})
-        u_c = len({b.c for b in blues})
-        unique_penalty = max(0, min(u_r, u_c) - 1)
+        #u_r = len({b.r for b in blues})
+        #u_c = len({b.c for b in blues})
+        #unique_penalty = max(0, min(u_r, u_c) - 1)
         
         # We add 1 to the bottleneck ONLY if we are forced to merge to unlock our abilities
-        h_merge_penalty = 1 if must_merge else 0
+        #h_merge_penalty = 1 if must_merge else 0
 
-        base_h = int(max_bottleneck) + h_merge_penalty + unique_penalty
+        # 4. The Action Bound (The Physical Limit)
+        # math.ceil(len(blues) / h_max_r)
+        action_bound = (len(blues) + H_max_red - 1) // H_max_red
+
+        return max(merge_bound, max_bottleneck, action_bound)
+
+        #base_h = int(max_bottleneck) + h_merge_penalty + unique_penalty
 
         
-        return max(merge_bound, base_h, len(blues))  #unique_penalty
+        #return max(merge_bound, base_h, len(blues))  #unique_penalty
             
 
         
@@ -375,12 +429,14 @@ def search(
 
     
     #This gives a unique tuple key for the board
+    """
     def board_to_key(board):
         return tuple(
             sorted((coord, cell.color, cell.height) 
                     for coord, cell in board.items() 
                     if cell.color is not None)
         )
+        """
 
 
 
@@ -434,7 +490,7 @@ def search(
             print(render_board(curr.board, ansi=True))
             return curr.seq
         
-        #curr_key = board_to_key(curr.board)
+        #curr_key = board_to_key(curr.reds, curr.blues, curr.board)
         canonical_key = get_canonical_key(curr.board, curr.reds, curr.blues)
         
         if len(curr.seq) > visited.get(canonical_key, float('inf')):
