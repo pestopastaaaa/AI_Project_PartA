@@ -295,48 +295,33 @@ def search(
         if not blues: return 0
         if not reds: return 9999
 
-        # 1. Gathering stats
-        h_max_r = 0
-        for r in reds:
-            if board[r].height > h_max_r: h_max_r = board[r].height
-        total_blue_height = sum(board[b].height for b in blues)
+        # 1. Tallest Red stack
+        h_max_r = max(board[r].height for r in reds)
 
-        #h_volume = (len(blues) + h_max_r - 1) // h_max_r
-    
-        # 2. WORKLOAD BOUND (Your h2)
-        # Admissible: Even if we teleport, we need actions to clear the mass.
-        h_workload = (total_blue_height + h_max_r - 1) // h_max_r
+        # 2. WORKLOAD (Admissible: One move clears at most H pieces)
+        # We use len(blues) because height doesn't matter if you push them off.
+        h_workload = (len(blues) + h_max_r - 1) // h_max_r
 
-        # 3. BOTTLENECK BOUND (Fixing your 'best' logic)
-        # Admissible: We must reach the furthest blue piece.
-        # For every blue, find the red piece that can reach it fastest.
+        # 3. BOTTLENECK (Admissible: Distance / Height)
+        # This assumes that for every H spaces you travel, you can clear a piece.
+        # It is a very safe lower bound.
         max_bottleneck = 0
         for b in blues:
-            best_reach_for_this_blue = 9999
+            min_reach = 9999
             for r in reds:
-                # Fast inline Manhattan distance
                 dist = abs(b.r - r.r) + abs(b.c - r.c)
-                
-                # ADMISSIBLE MATH: Moves to get in range + 1 action to kill
-                reach = max(1, dist - board[r].height + 1)
-                
-                if reach < best_reach_for_this_blue:
-                    best_reach_for_this_blue = reach
+                # Dividing distance by height is the safest lower bound
+                # +1 only if dist > 0 to account for the final action
+                reach = math.ceil(dist / board[r].height)
+                if dist > 0 and reach == 0: reach = 1 
+            
+                if reach < min_reach:
+                    min_reach = reach
+        
+            if min_reach > max_bottleneck:
+                max_bottleneck = min_reach
 
-        # We want the MAX of the minimums (The bottleneck piece)
-            if best_reach_for_this_blue > max_bottleneck:
-                max_bottleneck = best_reach_for_this_blue
-
-        # 4. SPATIAL BOUND (The secret for Test 19)
-        # Admissible: If blues are in 5 different rows, you need AT LEAST 5 actions 
-        # to interact with them, because one Move/Eat/Cascade only affects one axis.
-        u_rows = len({b.r for b in blues})
-        u_cols = len({b.c for b in blues})
-        h_grid = min(u_rows, u_cols)
-
-        # Return the MAX of all three. Since each is a lower bound, 
-        # the max is also a lower bound but much tighter!
-        return max(h_workload, h_grid, max_bottleneck)
+        return max(h_workload, max_bottleneck)
 
     """
     
