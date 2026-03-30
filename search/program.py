@@ -329,38 +329,40 @@ def search(
         merge_bound = 0
         if must_merge:
             red_list = list(reds)
-            # The absolute minimum moves just to touch each other and become height 2
-            merge_bound = min(manDistance(red_list[i], red_list[j]) 
-                              for i in range(len(red_list)) 
-                              for j in range(i+1, len(red_list)))
+            min_dist = min(
+                manDistance(red_list[i], red_list[j])
+                for i in range(len(red_list))
+                for j in range(i + 1, len(red_list))
+            )
+            # need at least 1 step to actually merge
+            merge_bound = max(1, min_dist)
 
-    
+        reaches = []
 
-        h_merge_penalty = 1 if must_merge else 0
+        
         
         max_bottleneck = 0
 
 
-        reaches = []
         for b_coord, b_height in blue_data:
-            # Only reds that can actually eat this blue
-            affordable = [(r, h) for r, h in red_data if h >= b_height]
-            if affordable:
-                best = min(max(1, manDistance(b_coord, r) - h + 1) for r, h in affordable)
-                reaches.append(best)
-            else:
-                # No red can eat this blue — need merge first
-                best = min(max(1, manDistance(b_coord, r) - h + 1) for r, h in red_data)
-                reaches.append(best + 1)
+            best = min(
+                max(1, manDistance(b_coord, r_coord) - r_h + 1)
+                for r_coord, r_h in red_data
+            )
+            reaches.append(best)
 
-        max_bottleneck = max(reaches)
+        # Hardest blues first
+        reaches.sort(reverse=True)
 
-        # Safe action bound: only when cascade already possible
-        action_bound = 0
-        if H_max_red >= 2:
-            action_bound = math.ceil(len(blues) / H_max_red)
+        # Only top-k matter (k = max red height)
+        k = H_max_red
+        multi_bottleneck = math.ceil(sum(reaches[:k]) / k)
 
-        return max(merge_bound, max_bottleneck + h_merge_penalty, action_bound)
+        # --- ACTION BOUND ---
+        action_bound = math.ceil(len(blues) / H_max_red)
+
+        # --- FINAL ---
+        return max(merge_bound, multi_bottleneck, action_bound)
             
 
         
