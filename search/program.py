@@ -15,6 +15,7 @@ def get_canonical_key(board_dict, reds, blues):
     p = []
     for c in reds: p.append((c.r, c.c, 0, board_dict[c].height))
     for c in blues: p.append((c.r, c.c, 1, board_dict[c].height))
+    p.sort(key=lambda x: (x[2], x[3])) # Color, then Height
     
     # Generate 8 symmetries and return the min tuple
     # This collapses the search space by 8x for Test 19 and 37
@@ -244,6 +245,7 @@ def search(
     def push_state(state):
         nonlocal visited, priorityQueue   
         cost = len(state.seq)
+        
         #key = board_to_key(state.reds, state.blues, state.board)
         key = get_canonical_key(state.board, state.reds, state.blues)
         if key in visited and visited[key] <= cost:
@@ -312,6 +314,8 @@ def search(
         H_max_red = max(h for _, h in red_data)
         H_max_blue = max(h for _, h in blue_data)
 
+
+
         # 2. THE CASCADE REVELATION
         # We only MUST merge if we can't eat AND we can't cascade.
         must_merge = (H_max_red == 1 and H_max_blue >= 2)
@@ -332,57 +336,31 @@ def search(
 
     
 
-
+        h_merge_penalty = 1 if must_merge else 0
         
         max_bottleneck = 0
 
 
-        for b_coord, _ in blue_data:
-                best_reach_for_this_blue = 9999
-                best_reach_for_this_blue = min(
-                    max(1,manDistance(b_coord, r_coord) - r_h + 1)
-                    for r_coord, r_h in red_data)
+        reaches = []
+        for b_coord, b_height in blue_data:
+            # Only reds that can actually eat this blue
+            affordable = [(r, h) for r, h in red_data if h >= b_height]
+            if affordable:
+                best = min(max(1, manDistance(b_coord, r) - h + 1) for r, h in affordable)
+                reaches.append(best)
+            else:
+                # No red can eat this blue — need merge first
+                best = min(max(1, manDistance(b_coord, r) - h + 1) for r, h in red_data)
+                reaches.append(best + 1)
 
-                if best_reach_for_this_blue > max_bottleneck:
-                    max_bottleneck = best_reach_for_this_blue
+        max_bottleneck = max(reaches)
 
+        # Safe action bound: only when cascade already possible
+        action_bound = 0
+        if H_max_red >= 2:
+            action_bound = math.ceil(len(blues) / H_max_red)
 
-
-
-
-
-
-
-        """"
-        for b_coord, _ in blue_data:
-                best_reach_for_this_blue = 9999
-                best_reach_for_this_blue = min(
-                    max(1,manDistance(b_coord, r_coord) - r_h + 1)
-                    for r_coord, r_h in red_data)
-
-                if best_reach_for_this_blue > max_bottleneck:
-                    max_bottleneck = best_reach_for_this_blue
-                    """
-
-
-        # 3. The SAFE Unique Penalty (Using min instead of max)
-        #u_r = len({b.r for b in blues})
-        #u_c = len({b.c for b in blues})
-        #unique_penalty = max(0, min(u_r, u_c) - 1)
-        
-        # We add 1 to the bottleneck ONLY if we are forced to merge to unlock our abilities
-        #h_merge_penalty = 1 if must_merge else 0
-
-        # 4. The Action Bound (The Physical Limit)
-        # math.ceil(len(blues) / h_max_r)
-        action_bound = (len(blues) + H_max_red - 1) // H_max_red
-
-        return max(merge_bound, max_bottleneck, action_bound)
-
-        #base_h = int(max_bottleneck) + h_merge_penalty + unique_penalty
-
-        
-        #return max(merge_bound, base_h, len(blues))  #unique_penalty
+        return max(merge_bound, max_bottleneck + h_merge_penalty, action_bound)
             
 
         
@@ -491,10 +469,10 @@ def search(
             return curr.seq
         
         #curr_key = board_to_key(curr.reds, curr.blues, curr.board)
-        canonical_key = get_canonical_key(curr.board, curr.reds, curr.blues)
+        #canonical_key = get_canonical_key(curr.board, curr.reds, curr.blues)
         
-        if len(curr.seq) > visited.get(canonical_key, float('inf')):
-            continue
+        #if len(curr.seq) > visited.get(canonical_key, float('inf')):
+            #continue
         
         expand(curr)
         
