@@ -10,7 +10,6 @@ import heapq
 import math 
     
 def get_canonical_key(board_dict, reds, blues):
-    """Loop-unrolled symmetry generator. Blisteringly fast."""
     # Create one stable list of pieces
     p = []
     for c in reds: p.append((c.r, c.c, 0, board_dict[c].height))
@@ -107,6 +106,8 @@ def search(
             self.seq = seq
             self.reds = reds
             self.blues = blues 
+
+            self.key = get_canonical_key(board, reds, blues)
 
             
 
@@ -245,13 +246,11 @@ def search(
     def push_state(state):
         nonlocal visited, priorityQueue   
         cost = len(state.seq)
-        key = get_canonical_key(state.board, state.reds, state.blues)
+        key = state.key
         
         if visited.get(key, 9999) <= cost:
             return
-        
-        #key = board_to_key(state.reds, state.blues, state.board)
-        
+                
         
         heuristic_val = heuristic(state.board, state.reds, state.blues)
 
@@ -281,7 +280,8 @@ def search(
                            count[0],
                            state))
     
-    
+
+
 
 
 
@@ -290,185 +290,125 @@ def search(
     def manDistance(a,b):
         return abs(a.r - b.r) + abs(a.c - b.c)
 
-    
-    def heuristic(board, reds, blues):
-        if not blues: return 0
-        if not reds: return 9999
-
-        # 1. Action Bound (The only truly safe version)
-        # If any blues exist, we need at least 1 action.
-        h_workload = 1 
-
-        # 2. Grid Bound (STRICTLY ADMISSIBLE & TIGHT)
-        # If pieces are scattered such that they don't share any row or column,
-        # you mathematically cannot clear them in fewer moves than this.
-        u_rows = len({b.r for b in blues})
-        u_cols = len({b.c for b in blues})
-        h_grid = min(u_rows, u_cols)
-
-        # 3. Bottleneck Bound (Distance / Height)
-        # This is also safe because you must bridge the distance.
-        max_bottleneck = 0
-        for b in blues:
-            min_reach = min(math.ceil((abs(b.r-r.r)+abs(b.c-r.c)) / board[r].height) for r in reds)
-            if min_reach > max_bottleneck:
-                max_bottleneck = min_reach
-
-        # The MAX of admissible bounds is always admissible.
-        return max(h_workload, h_grid, max_bottleneck)
-    
 
     """
+    #BEST ONE
     def heuristic(board, reds, blues):
-        if not blues: return 0
-        if not reds: return 9999
-
-        # 1. Tallest Red stack
-        h_max_r = max(board[r].height for r in reds)
-
-        # 2. WORKLOAD (Admissible: One move clears at most H pieces)
-        # We use len(blues) because height doesn't matter if you push them off.
-        h_workload = (len(blues) + h_max_r - 1) // h_max_r
-
-        # 3. BOTTLENECK (Admissible: Distance / Height)
-        # This assumes that for every H spaces you travel, you can clear a piece.
-        # It is a very safe lower bound.
-        max_bottleneck = 0
-        for b in blues:
-            min_reach = 9999
-            for r in reds:
-                dist = abs(b.r - r.r) + abs(b.c - r.c)
-                # Dividing distance by height is the safest lower bound
-                # +1 only if dist > 0 to account for the final action
-                reach = math.ceil(dist / board[r].height)
-                if dist > 0 and reach == 0: reach = 1 
-            
-                if reach < min_reach:
-                    min_reach = reach
+        if not blues:
+            return 0
+        if not reds:
+            return 9999
         
-            if min_reach > max_bottleneck:
-                max_bottleneck = min_reach
+        # Unpack for speed
+        red_data = [(r.r, r.c, board[r].height) for r in reds]
+        blue_data = [(b.r, b.c, board[b].height) for b in blues]
 
-        return max(h_workload, max_bottleneck)
+        # --- SUBGOAL 1: Execution Phase (Grid Penalty) ---
+        # Minimum firing actions (Eats or Cascades) to clear the remaining pieces.
+        u_r = len(set(r for r, c, _ in blue_data))
+        u_c = len(set(c for r, c, _ in blue_data))
+        h_grid = min(u_r, u_c)
 
-    
-    
-    def heuristic(board, reds, blues):
-        if not blues: return 0
-        if not reds: return 9999
+        # --- SUBGOAL 2: Preparation Phase (Merge Tax) ---
+        # If Red cannot cascade (max height 1) AND cannot eat (Blue is too tall),
+        # Red must spend at least 1 Move action to merge before it can fire.
+        H_max_red = max(h for _, _, h in red_data)
+        H_min_blue = min(h for _, _, h in blue_data)
+        h_merge = 1 if H_max_red == 1 and H_min_blue > 1 else 0
 
-        h_max_r = max(board[r].height for r in reds)
-
-
-        blue_coords = {coord: cell for coord, cell in board.items()
-                       if cell.color == PlayerColor.BLUE}
-        red_coords = {coord: cell for coord, cell in board.items()
-                      if cell.color == PlayerColor.RED}
+        # --- SUBGOAL 3: Alignment Phase (Gap Closing) ---
+        # Minimum moves to get into firing position. We use the sum of all red heights
+        # (H_total_red) as the maximum theoretical reach. This guarantees we never
+        # overestimate, even if you merge pieces to increase your cascade range.
+        H_total_red = sum(h for _, _, h in red_data)
         
-        total_blues = sum(board[b].height for b in blues)
-        h2 = (total_blues + h_max_r - 1) // h_max_r
-
-        total = 0
-
-        for b_coord, b_cell in blue_coords.items():
-            best = float('inf')
-            for r_coord, r_cell in red_coords.items():
-                if h_max_r < 2:
-                    min_dist = manDistance(b_coord, r_coord)
-                    if min_dist < best:
-                        best = min_dist
-                elif h_max_r >= 2:
-                    min_dist = manDistance(b_coord, r_coord) - h_max_r
-                    if min_dist < best:
-                        best = min_dist
-
-        return max(1, best, h2)
-
-
-
-
-
-    
-    
-    def heuristic(board, reds, blues):
-        if not blues: return 0
-        if not reds: return 9999
-
-        # 1. Physical Action Bound (The "Workload" limit)
-        # Even a giant stack can only clear 'height' pieces in 1 move.
-        h_max_r = max(board[r].height for r in reds)
-        action_bound = (len(blues) + h_max_r - 1) // h_max_r
-
-        # 2. Admissible Bottleneck (The "Distance" limit)
-        max_bottleneck = 0
-        for b_coord in blues:
-            b_height = board[b_coord].height
-            min_reach_for_this_blue = 9999
+        h_move = 0
+        for b_r, b_c, _ in blue_data:
+            min_align_for_piece = 999
             
-            for r_coord in reds:
-                r_height = board[r_coord].height
-                dist = abs(b_coord.r - r_coord.r) + abs(b_coord.c - r_coord.c)
+            for r_r, r_c, _ in red_data:
+                dx = abs(b_r - r_r)
+                dy = abs(b_c - r_c)
                 
-                # ADMISSIBLE REACH: 
-                # Actions to get in range + 1 action to Eat/Cascade
-                reach = max(1, dist - r_height + 1)
+                # 'align' is the minimum orthogonal steps just to get into the same row or col
+                align = min(dx, dy)
+                # 'gap' is the remaining distance outside of our theoretical maximum reach
+                gap = max(0, max(dx, dy) - H_total_red)
                 
-                if reach < min_reach_for_this_blue:
-                    min_reach_for_this_blue = reach
-            
-            # We take the MAX of the minimum reaches.
-            if min_reach_for_this_blue > max_bottleneck:
-                max_bottleneck = min_reach_for_this_blue
-
-        # Return the larger of the two limits.
-        return max(action_bound, max_bottleneck)
-    
-
-    
-    def heuristic(board, reds, blues):
-        if not blues: return 0
-        if not reds: return 9999
-
-        
-
-        red_data = [(r, board[r].height) for r in reds]
-        blue_data = [(b, board[b].height) for b in blues]
-
-        blue_coords = {coord: cell for coord, cell in board.items()
-                       if cell.color == PlayerColor.BLUE}
-        red_coords = {coord: cell for coord, cell in board.items()
-                      if cell.color == PlayerColor.RED}
-
-        total = 0
-
-        for b_coord, b_cell in blue_coords.items():
-            best = float('inf')
-            for r_coord, r_cell in red_coords.items():
-                dist = manDistance(b_coord, r_coord)
-
-                #can eat
-                if dist == 1 and r_cell.height >= b_cell.height:
-                    best = 0
-                    break
-
-                #can cascade immediatly
-                same_row = r_coord.r == b_coord.r
-                same_col = r_coord.c == b_coord.c
-                if (same_row or same_col) and r_cell.height >= dist:
-                    best = min(best, 0)
-                    continue
-
-                #moves needed to reach attack range
-                moves_to_reach = math.ceil(dist / r_cell.height)
-                best = min(best, moves_to_reach)
-
-            total += best + 1
-
-        return total
-        """
+                # Total pure movement actions required
+                moves = align + gap
+                
+                if moves < min_align_for_piece:
+                    min_align_for_piece = moves
                     
+            if min_align_for_piece > h_move:
+                h_move = min_align_for_piece
+
+        # Because Moving, Merging, and Firing are strictly distinct requirements,
+        # we can safely ADD them to create an incredibly tight lower bound.
+        return h_grid + h_merge + h_move
+    """
 
 
+    def heuristic(board, reds, blues):
+        if not blues:
+            return 0
+        if not reds:
+            return 9999
+        
+        # Unpack for speed
+        red_data = [(r.r, r.c, board[r].height) for r in reds]
+        blue_data = [(b.r, b.c, board[b].height) for b in blues]
+
+        # --- SUBGOAL 1: Execution Phase (Grid Penalty) ---
+        u_r = len(set(r for r, c, _ in blue_data))
+        u_c = len(set(c for r, c, _ in blue_data))
+        h_grid = min(u_r, u_c)
+
+        # --- SUBGOAL 2: Preparation Phase (Merge Tax) ---
+        H_max_red = max(h for _, _, h in red_data)
+        H_min_blue = min(h for _, _, h in blue_data)
+        h_merge = 1 if H_max_red == 1 and H_min_blue > 1 else 0
+
+        # --- SUBGOAL 3: Alignment Phase (Simplified Merge Trade-off) ---
+        h_move = 0
+        for b_r, b_c, _ in blue_data:
+            min_cost_for_b = 999
+            
+            for r_base_r, r_base_c, r_base_h in red_data:
+                dx = abs(b_r - r_base_r)
+                dy = abs(b_c - r_base_c)
+                
+                # Mandatory alignment moves
+                align_moves = min(dx, dy)
+                gap = max(dx, dy)
+                
+                # Extract heights of all OTHER pieces, sorted descending.
+                # Admissible assumption: We assume these pieces are perfectly positioned 
+                # to be merged without requiring extra walking distance.
+                other_heights = sorted([h for r_r, r_c, h in red_data if (r_r, r_c) != (r_base_r, r_base_c)], reverse=True)
+                
+                # Option 0: Walk the gap using only base height
+                best_tradeoff = max(0, gap - r_base_h)
+                
+                # Option K: Spend K actions to merge the K largest available pieces
+                current_reach = r_base_h
+                for k, h_other in enumerate(other_heights):
+                    current_reach += h_other
+                    cost_with_merges = (k + 1) + max(0, gap - current_reach)
+                    if cost_with_merges < best_tradeoff:
+                        best_tradeoff = cost_with_merges
+                        
+                total_moves = align_moves + best_tradeoff
+                
+                if total_moves < min_cost_for_b:
+                    min_cost_for_b = total_moves
+                    
+            if min_cost_for_b > h_move:
+                h_move = min_cost_for_b
+
+        # Combine independent subgoals
+        return h_grid + max(h_merge, h_move)
 
     
     
@@ -560,19 +500,15 @@ def search(
 
     while priorityQueue:
         _, _, _, _,curr = heapq.heappop(priorityQueue)
-        if is_goal(curr):
 
+        if len(curr.seq) > visited.get(curr.key, float('inf')):
+            continue
 
+        if not curr.blues:
             print(f"Visited states: {len(visited)}")
             print(render_board(curr.board, ansi=True))
             return curr.seq
-        
-        #curr_key = board_to_key(curr.reds, curr.blues, curr.board)
-        #canonical_key = get_canonical_key(curr.board, curr.reds, curr.blues)
-        
-        #if len(curr.seq) > visited.get(canonical_key, float('inf')):
-            #continue
-        
+
         expand(curr)
         
     return None
