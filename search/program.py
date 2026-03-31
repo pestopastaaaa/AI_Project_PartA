@@ -289,8 +289,36 @@ def search(
     #calculates manhattan distance
     def manDistance(a,b):
         return abs(a.r - b.r) + abs(a.c - b.c)
+
+    
+    def heuristic(board, reds, blues):
+        if not blues: return 0
+        if not reds: return 9999
+
+        # 1. Action Bound (The only truly safe version)
+        # If any blues exist, we need at least 1 action.
+        h_workload = 1 
+
+        # 2. Grid Bound (STRICTLY ADMISSIBLE & TIGHT)
+        # If pieces are scattered such that they don't share any row or column,
+        # you mathematically cannot clear them in fewer moves than this.
+        u_rows = len({b.r for b in blues})
+        u_cols = len({b.c for b in blues})
+        h_grid = min(u_rows, u_cols)
+
+        # 3. Bottleneck Bound (Distance / Height)
+        # This is also safe because you must bridge the distance.
+        max_bottleneck = 0
+        for b in blues:
+            min_reach = min(math.ceil((abs(b.r-r.r)+abs(b.c-r.c)) / board[r].height) for r in reds)
+            if min_reach > max_bottleneck:
+                max_bottleneck = min_reach
+
+        # The MAX of admissible bounds is always admissible.
+        return max(h_workload, h_grid, max_bottleneck)
     
 
+    """
     def heuristic(board, reds, blues):
         if not blues: return 0
         if not reds: return 9999
@@ -323,7 +351,7 @@ def search(
 
         return max(h_workload, max_bottleneck)
 
-    """
+    
     
     def heuristic(board, reds, blues):
         if not blues: return 0
