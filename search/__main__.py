@@ -3,7 +3,7 @@
 
 from sys import stdin
 from .core import Coord, CellState, PlayerColor, Action, MoveAction, EatAction, CascadeAction
-from .program import search
+from .new_program import search
 
 # WARNING: Please *do not* modify any of the code in this file, as this could
 #          break things in the submission environment. Failed test cases due to
