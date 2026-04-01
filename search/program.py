@@ -8,65 +8,26 @@ from dataclasses import dataclass
 from typing import Union
 import heapq
 import math 
-
-
-"""
-def get_canonical_key(board_dict):
     
-    #Standardizes the board to the 'lexicographically smallest' version.
-    #This is the core of your Symmetry Breaking.
+def get_canonical_key(board_dict, reds, blues):
+    # Create one stable list of pieces
+    p = []
+    for c in reds: p.append((c.r, c.c, 0, board_dict[c].height))
+    for c in blues: p.append((c.r, c.c, 1, board_dict[c].height))
+    p.sort(key=lambda x: (x[2], x[3])) # Color, then Height
     
-    # Only collect pieces once
-    pieces = [((c.r, c.c), cell.color.name, cell.height) 
-              for c, cell in board_dict.items() if cell.color is not None]
-
-    symmetries = []
-    current_pieces = pieces
-
-    for _ in range(4): # 4 Rotations
-        # 1. Add current rotation (sorted so the order doesn't matter)
-        symmetries.append(tuple(sorted(current_pieces)))
-        
-        # 2. Add horizontal flip: (r, c) -> (r, 7 - c)
-        symmetries.append(tuple(sorted([((r, 7-c), col, h) for (r, c), col, h in current_pieces])))
-        
-        # 3. Rotate 90 deg clockwise: (r, c) -> (c, 7 - r)
-        current_pieces = [((c, 7 - r), color_name, h) for (r, c), color_name, h in current_pieces]
-
-    # Pick the 'smallest' one to be the master key
-    return min(symmetries)
-
-"""
-
-def get_canonical_key(board: dict):
-    """
-    An optimized symmetry breaker using coordinate flattening and integer mapping.
-    Reduces memory overhead and speeds up A* comparison logic.
-    """
-    # 1. Map colors to integers (much faster than string comparison)
-    # RED = 0, BLUE = 1
-    color_map = {PlayerColor.RED: 0, PlayerColor.BLUE: 1}
-    
-    # 2. Flatten the board into a simple list of (pos, color_int, height)
-    # pos = r * 8 + c (turns a 2D coordinate into a single number 0-63)
-    pieces = [(c.r * 8 + c.c, color_map[cl.color], cl.height) 
-              for c, cl in board.items() if cl.color]
-
-    def get_symmetries(pts):
-        """Generator that yields all 8 dihedral transformations of the piece list."""
-        curr = pts
-        for _ in range(4):
-            # Sort is required so the tuple comparison is 'stable'
-            yield tuple(sorted(curr))
-            # Horizontal Flip: (r, c) -> (r, 7-c) 
-            # In flattened terms: (pos // 8) * 8 + (7 - (pos % 8))
-            yield tuple(sorted([((p // 8) * 8 + (7 - (p % 8)), col, h) for p, col, h in curr]))
-            # Rotate 90 CW: (r, c) -> (c, 7-r)
-            # In flattened terms: (pos % 8) * 8 + (7 - (pos // 8))
-            curr = [((p % 8) * 8 + (7 - (p // 8)), col, h) for p, col, h in curr]
-
-    # 3. Use a generator with min() to avoid creating a massive list in RAM
-    return min(get_symmetries(pieces))
+    # Generate 8 symmetries and return the min tuple
+    # This collapses the search space by 8x
+    return min(
+        tuple(sorted((r, c, cl, h) for r, c, cl, h in p)),
+        tuple(sorted((r, 7-c, cl, h) for r, c, cl, h in p)),
+        tuple(sorted((c, 7-r, cl, h) for r, c, cl, h in p)),
+        tuple(sorted((c, r, cl, h) for r, c, cl, h in p)),
+        tuple(sorted((7-r, 7-c, cl, h) for r, c, cl, h in p)),
+        tuple(sorted((7-r, c, cl, h) for r, c, cl, h in p)),
+        tuple(sorted((7-c, r, cl, h) for r, c, cl, h in p)),
+        tuple(sorted((7-c, 7-r, cl, h) for r, c, cl, h in p))
+    )
 
 def search(
     board: dict[Coord, CellState]
@@ -93,50 +54,38 @@ def search(
     # The render_board() function is handy for debugging. It will print out a
     # board state in a human-readable format. If your terminal supports ANSI
     # codes, set the `ansi` flag to True to print a colour-coded version!
-    print(render_board(board, ansi=True))
-
     # Do some impressive AI stuff here to find the solution...
     # ...
     # ... (your solution goes here!)
     # ...
-
-    #@dataclass(frozen=True)
     
     class State:
-        def __init__(self, board, seq):
+        def __init__(self, board, seq, reds, blues):
             self.board = board
             self.seq = seq
-            
+            self.reds = reds
+            self.blues = blues 
 
+            self.key = get_canonical_key(board, reds, blues)
+
+    def create_state(board, seq, reds, blues):
+        return State(board, seq, reds, blues)
     
-    def create_state(board, seq):
-        return State(board, seq)
-    
-    #g(n)
     def g(state):
         return len(state.seq)
     
-   
-
     #explore a state
     def expand(state):
-        red_pieces = sorted(
-            [c for c, cell in state.board.items()
-             if cell.color == PlayerColor.RED],
-             key=lambda c: (c.r, c.c)
-        )
-
         #CASCADE FIRST
-        for coord in red_pieces:
+        for coord in state.reds:
             for new_state in generate_cascade(state, coord):
                 push_state(new_state)
 
         #MOVE / EAT
-        for coord in red_pieces:
+        for coord in state.reds:
             for new_state in generate_moves(state, coord):
                 push_state(new_state)
-    
-    #GENERATES MOVES
+
     def generate_moves(state, coord):
         results = []
         start_cell = state.board[coord]
@@ -146,27 +95,44 @@ def search(
                 target = coord + direction
                 target_cell = state.board.get(target)
 
+                # inverse action pruning 
+                if state.seq:
+                    last_action = state.seq[-1]
+                    if isinstance(last_action, MoveAction) and target == last_action.coord:
+                        if not target_cell:
+                            continue
+
                 #decide action
                 if target_cell and target_cell.color == PlayerColor.BLUE: 
                     if start_cell.height < target_cell.height:
                         continue
                     action = EatAction(coord, direction)
-                  
                 else:
                     action = MoveAction(coord, direction)
                 
-                
                 new_board = updateBoardMove(copy_board(state.board), coord, target)
 
+                new_reds = set(state.reds)
+                new_blues = set(state.blues)
+                
+                new_reds.remove(coord)
+
+                if target_cell and target_cell.color == PlayerColor.BLUE:
+                    new_blues.remove(target)
+                    new_reds.add(target)
+                elif target_cell and target_cell.color == PlayerColor.RED:
+                    pass
+                else:
+                    new_reds.add(target)
+
                 new_seq = state.seq + [action]
-                results.append(create_state(new_board, new_seq))
+                results.append(create_state(new_board, new_seq, frozenset(new_reds), frozenset(new_blues)))
 
             except ValueError:
                 continue
         
         return results
     
-    #GENERATES CASCADE
     def generate_cascade(state, coord):
         results = []
         height = state.board[coord].height
@@ -184,144 +150,124 @@ def search(
                 try:
                     path = path + direction
 
-                    if path in new_board and new_board[path].is_stack:
+                    if path in new_board:
                         pushStacks(new_board, path, direction)
 
                     new_board[path] = CellState(PlayerColor.RED, 1)
                 
                 except ValueError:
                     break
+
+            new_reds = frozenset()
+
             action = CascadeAction(coord, direction)
             new_seq = state.seq + [action]
+            
+            new_reds = frozenset([r for r, cell in new_board.items() if cell.color == PlayerColor.RED])
+            new_blues = frozenset([b for b, cell in new_board.items() if cell.color == PlayerColor.BLUE])
 
-            results.append(create_state(new_board, new_seq))
-        
+            results.append(create_state(new_board, new_seq, new_reds, new_blues))
+            
         return results
 
-
-        
-                
     # the goal is having no blue pieces left
-    def is_goal(board):
-        for cell in board.values():
-            if cell.color == PlayerColor.BLUE:
+    def is_goal(state):
+        if state.blues: 
                 return False
         return True
     
     #pushing state to priority queue
     def push_state(state):
-        nonlocal visited, priorityQueue
+        nonlocal visited, priorityQueue   
+        cost = len(state.seq)
+        key = state.key
+        
+        if visited.get(key, 9999) <= cost:
+            return
+                
+        heuristic_val = heuristic(state.board, state.reds, state.blues)
 
-        key = get_canonical_key(state.board)
-        cost = g(state)
+        # dead end pruning
+        if heuristic_val >= 9999:
+            return 
+        
+        visited[key] = cost
+        count[0] +=1
 
-        if key not in visited or cost < visited[key]:
-            heuristic_val = heuristic(state.board)
-            visited[key] = cost
-            count[0] += 1
-
-            f = cost + heuristic_val
-
-            heapq.heappush(priorityQueue, (
-                           f, 
-                           heuristic_val,
+        heapq.heappush(priorityQueue, (
+                           cost + heuristic_val, 
+                           len(state.blues),
                            -cost,
                            count[0],
                            state))
     
-    
-
-
-
-
     #calculates manhattan distance
     def manDistance(a,b):
         return abs(a.r - b.r) + abs(a.c - b.c)
-    
-    #calculate a pieces minimum distance from edge of board
-    def dist_to_edge(a):
-        return min(a.r, 7 - a.r, a.c, 7 - a.c)
-    
-    #
 
-    #goes through the board and finds axial distance between red and blue coords
-    #returns the smallest axial distance on the board bw red and blue piece
-
-
-
-
-    def heuristic(board):
-        redCoords = []
-        blueCoords = []
-
-        for coord, cell in board.items():
-            if cell.color == PlayerColor.RED:
-                redCoords.append((coord, cell.height))
-            if cell.color == PlayerColor.BLUE:
-                blueCoords.append((coord, cell.height))
-        
-        #if there are no blue pieces remaining -> that's our goal
-        if not blueCoords:
+    def heuristic(board, reds, blues):
+        if not blues:
             return 0
-        
-        if not redCoords:
+        if not reds:
             return 9999
-  
-
-        H_max_red = max(h for _, h in redCoords)
-        H_min_blue = max(h for _, h in blueCoords)
-
-
-        #Merge penalty
-        h_merge = 1 if H_max_red < H_min_blue else 0
         
-        #calulating unique rows and columns as a red piece could only knock out blue pieces in a single row or column in the best case, 
-        #it is admissible to add a single action for each unique column OR row, using max. 
-        u_r = len({coord.r for coord, CellState in blueCoords})
-        u_c = len({coord.c for coord, CellState in blueCoords})
+        # Unpack for speed
+        red_data = [(r.r, r.c, board[r].height) for r in reds]
+        blue_data = [(b.r, b.c, board[b].height) for b in blues]
 
-        unique_penalty = max(0, max(u_r,u_c) - 1)     
+        # --- SUBGOAL 1: Execution Phase (Grid Penalty) ---
+        u_r = len(set(r for r, c, _ in blue_data))
+        u_c = len(set(c for r, c, _ in blue_data))
+        h_grid = min(u_r, u_c)
 
-        max_bottleneck = 0
-        
+        # --- SUBGOAL 2: Preparation Phase (Merge Tax) ---
+        H_max_red = max(h for _, _, h in red_data)
+        H_min_blue = min(h for _, _, h in blue_data)
+        h_merge = 1 if H_max_red == 1 and H_min_blue > 1 else 0
 
-        
-        for b_coord, _ in blueCoords:
-                best_reach_for_this_blue = min(
-                    max(1,manDistance(b_coord, r_coord) - r_h + 1)
-                    for r_coord, r_h in redCoords)
-
-                if best_reach_for_this_blue > max_bottleneck:
-                    max_bottleneck = best_reach_for_this_blue
-        
-        return h_merge + int(max_bottleneck) + unique_penalty
+        # --- SUBGOAL 3: Alignment Phase (Simplified Merge Trade-off) ---
+        h_move = 0
+        for b_r, b_c, _ in blue_data:
+            min_cost_for_b = 999
             
+            for r_base_r, r_base_c, r_base_h in red_data:
+                dx = abs(b_r - r_base_r)
+                dy = abs(b_c - r_base_c)
+                
+                # Mandatory alignment moves
+                align_moves = min(dx, dy)
+                gap = max(dx, dy)
+                
+                # Extract heights of all OTHER pieces, sorted descending.
+                # Admissible assumption: We assume these pieces are perfectly positioned 
+                # to be merged without requiring extra walking distance.
+                other_heights = sorted([h for r_r, r_c, h in red_data if (r_r, r_c) != (r_base_r, r_base_c)], reverse=True)
+                
+                # Option 0: Walk the gap using only base height
+                best_tradeoff = max(0, gap - r_base_h)
+                
+                # Option K: Spend K actions to merge the K largest available pieces
+                current_reach = r_base_h
+                for k, h_other in enumerate(other_heights):
+                    current_reach += h_other
+                    cost_with_merges = (k + 1) + max(0, gap - current_reach)
+                    if cost_with_merges < best_tradeoff:
+                        best_tradeoff = cost_with_merges
+                        
+                total_moves = align_moves + best_tradeoff
+                
+                if total_moves < min_cost_for_b:
+                    min_cost_for_b = total_moves
+                    
+            if min_cost_for_b > h_move:
+                h_move = min_cost_for_b
 
-        
-    
+        # Combine independent subgoals
+        return h_grid + max(h_merge, h_move)
 
-
-    
-
-
-    
-
-
-    #sorry i did write this :(, it's curly brackets cus smth abt a dict
     def copy_board(board):
         return board.copy() 
 
-
-        """"
-        COULD BE ERROR 
-        return{
-            coord: CellState(cell.color, cell.height)
-            for coord, cell in board.items()
-        }
-        """
-    
-
-    
     #Updates the board depending on the move
     def updateBoardMove(board, start, target):
         #print(f"\nUpdating board: {start} -> {target}") #DEBUG
@@ -348,23 +294,11 @@ def search(
         del board[start]
         return board
 
-    
-    #This gives a unique tuple key for the board
-    def board_to_key(board):
-        return tuple(
-            sorted((coord, cell.color, cell.height) 
-                    for coord, cell in board.items() 
-                    if cell.color is not None)
-        )
-
-
-
-
     def pushStacks(newBoard, landingCoord, direction):
         #find chain (touching stacks) need to reverse push them to avoid overwrite
         curr = landingCoord
         chain = []
-        while curr in newBoard and newBoard[curr].is_stack:
+        while curr in newBoard:
             chain.append(curr)
             try:
                 curr = curr + direction
@@ -379,51 +313,26 @@ def search(
                 target = coord + direction
                 newBoard[target] = CellStateToMove
             except ValueError:
-                continue
+                pass
+
+    """ this is where the main queue logic and search logic is going """
+
+    red_init = frozenset([r for r, cell in board.items() if cell.color == PlayerColor.RED])
+    blue_init = frozenset([b for b, cell in board.items() if cell.color == PlayerColor.BLUE])
     
-
-
-
-
-
-
-
-    ### this is where the main queue logic and search logic is going ###
-
-
-
-    #init = createInitialState(board)
-    init = create_state(board, [])
-
-    #start_key = get_canonical_key(init.board)
-    #visited = {start_key: 0}
-
-
-    #h = count_blue_clusters(board)
-
-    #what would the action priority even be for an initial state? 
-    #would it be 3, because that's what it returns if not eat, move or cascade 
+    init = create_state(board, [], red_init, blue_init)
 
     push_state(init)
 
-    
-
-
-    
-
     while priorityQueue:
-        _, _, _, _, curr = heapq.heappop(priorityQueue)
-        if is_goal(curr.board):
+        _, _, _, _,curr = heapq.heappop(priorityQueue)
 
+        if len(curr.seq) > visited.get(curr.key, float('inf')):
+            continue
 
-            print(f"Visited states: {len(visited)}")
-            print(render_board(curr.board, ansi=True))
+        if not curr.blues:
             return curr.seq
-        
-        #curr_key = board_to_key(curr.board)
-        #canonical_key = get_canonical_key(curr.board)
-        
-        #if len(curr.seq) <= visited.get(canonical_key, float('inf')):
+
         expand(curr)
         
     return None
